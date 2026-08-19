@@ -758,26 +758,43 @@ namespace dxvk {
         }
       }
 
-      // Fog ambient in-scatter floor. The legacy floor (fogState.color *
-      // fogRemapColorMultiscatteringScale) collapses to black in dense overcast
-      // weather (rain/foggy): the weather fog color is near-black there AND the
-      // sun can't reach the dense medium to in-scatter, so the fog's only light
-      // IS this floor -> a midday black-out. fogAmbientBrightness decouples the
-      // floor BRIGHTNESS from the weather color's darkness: keep the weather
-      // color's hue, but drive its luminance to fogAmbientBrightness, so dense
-      // fog reads as lit haze. Density is untouched (extinction below derives
-      // from transmittanceColor / measurementDistance) and fogSunVisibilityGain
-      // is not involved (no over-water blow-out). <= 0 keeps the legacy floor.
-      if (fogAmbientBrightness() > 0.0f) {
-        const float weatherFogLuminance = sRGBLuminance(fogState.color);
-        const Vector3 weatherFogHue = weatherFogLuminance > 1.0e-3f
-          ? fogState.color * (1.0f / weatherFogLuminance)
-          : Vector3(1.0f, 1.0f, 1.0f);
-        multiScatteringEstimate = weatherFogHue * fogAmbientBrightness();
-      } else {
+      // The legacy ambient floor, which needs the fixed-function fog colour and so stays in here.
+      // Superseded by the brightness-driven floor below whenever that is enabled.
+      if (!(fogAmbientBrightness() > 0.0f)) {
         // Add some "ambient" from the original fog as a constant term applied to fog during preintegration
-      multiScatteringEstimate = fogState.color * (wx ? wx->fogRemapColorMultiscatteringScale : fogRemapColorMultiscatteringScale());
+        multiScatteringEstimate = fogState.color * (wx ? wx->fogRemapColorMultiscatteringScale : fogRemapColorMultiscatteringScale());
       }
+    }
+
+    // Fog ambient in-scatter floor, deliberately outside the fog-remap gate above.
+    //
+    // The legacy floor (fogState.color * fogRemapColorMultiscatteringScale) collapses to black in dense
+    // overcast weather: the weather fog colour is near-black there AND the sun cannot reach the dense
+    // medium to in-scatter, so the fog's only light IS this floor -> a midday black-out.
+    // fogAmbientBrightness decouples the floor's BRIGHTNESS from the weather colour's darkness, keeping
+    // the hue but driving luminance to fogAmbientBrightness, so dense fog reads as lit haze.
+    //
+    // It used to sit inside that gate, which requires fixed-function fog to be present
+    // (fogState.mode != D3DFOG_NONE). A Remix-API host such as OpenMW sets no D3D9 fog state at all, so on
+    // those hosts the gate never opened, this floor never ran, and multiScatteringEstimate was uploaded as
+    // (0,0,0) -- leaving sun and moon NEE as the froxel cache's only light. Extinction still rose with
+    // density while in-scatter did not, which is why thickening the fog darkened the frame instead of
+    // lighting it: fog is only visible when it scatters something back at the eye. Raising
+    // fogAmbientBrightness appeared to do nothing for the same reason.
+    //
+    // Density is untouched (extinction is derived below) and fogSunVisibilityGain is not involved, so this
+    // cannot reintroduce the over-water blow-out. <= 0 keeps the legacy floor above.
+    if (fogAmbientBrightness() > 0.0f) {
+      // Prefer the game's own fog colour where one exists, so fixed-function hosts keep their previous
+      // hue exactly. An API host has none, and publishes the weather's fog colour as the transmittance
+      // colour instead, which is already linear here -- the space multiScatteringEstimate is consumed in.
+      const bool haveFixedFunctionFogColor = fogState.mode != D3DFOG_NONE;
+      const Vector3 fogHueSource = haveFixedFunctionFogColor ? fogState.color : transmittanceColorLinear;
+      const float fogHueLuminance = sRGBLuminance(fogHueSource);
+      const Vector3 weatherFogHue = fogHueLuminance > 1.0e-3f
+        ? fogHueSource * (1.0f / fogHueLuminance)
+        : Vector3(1.0f, 1.0f, 1.0f);
+      multiScatteringEstimate = weatherFogHue * fogAmbientBrightness();
     }
 
     // Calculate scattering and attenuation coefficients for the volume
