@@ -30,6 +30,10 @@ Entry format:
 
 ## 2026-12-05
 
+### Retain opacity micromaps during BLAS retirement and rebuilds
+
+Keep the buffers alive until earlier GPU work that references them finishes. Ported from Remix Plus dev commit d6d0055669.
+
 ### Reuse compatible pipeline caches after a runtime update
 
 Caches written by earlier runtime builds are accepted when the GPU and driver match and the data passes its integrity checks. Ported from Remix Plus dev commit 8244e00a2.
