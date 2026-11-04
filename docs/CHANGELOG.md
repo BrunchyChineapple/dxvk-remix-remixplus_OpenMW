@@ -30,6 +30,10 @@ Entry format:
 
 ## 2026-12-05
 
+### Reuse compatible pipeline caches after a runtime update
+
+Caches written by earlier runtime builds are accepted when the GPU and driver match and the data passes its integrity checks. Ported from Remix Plus dev commit 8244e00a2.
+
 ### Include the NUMOS notices in runtime packages
 
 Install the NUMOS license and notices beside its shaders and sky data. Ported from Remix Plus dev commit 010183b54.
