@@ -30,6 +30,10 @@ Entry format:
 
 ## 2026-12-04
 
+### Wait for top-level acceleration structures before tracing
+
+The post-build barrier now orders ray-tracing shaders and compute ray queries after the TLAS build. Ported from Remix Plus dev commit de6975804b.
+
 ### Present shared screen overlays before world geometry
 Native host startup videos and other shared overlays can appear over a freshly cleared backdrop while the scene has no surfaces. The overlay uses the regular composition pass once world rendering begins.
 
