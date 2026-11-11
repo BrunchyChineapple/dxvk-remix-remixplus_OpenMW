@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### Smooth normals follow skinned poses
+
+Generate smooth normals from posed vertices on the skinning command list. Skinning previously overwrote the smoothing pass, which ran on the bind pose.
+- Options: none.
+- Commits: port of Remix Plus dev commit `7c03bfd4f`.
+
 ### Retain opacity micromaps during BLAS retirement and rebuilds
 
 Keep the buffers alive until earlier GPU work that references them finishes. Ported from Remix Plus dev commit d6d0055669.
