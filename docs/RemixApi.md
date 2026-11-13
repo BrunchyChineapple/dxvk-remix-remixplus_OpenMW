@@ -317,6 +317,12 @@ The runtime uses `info->hash` to dedupe and to bind replacement assets
 from your USD captures; pick a stable hash that survives content
 reloads.
 
+Optional extensions chain next to the type-specific one:
+
+| Extension | When to use |
+| :-- | :-- |
+| `remixapi_MaterialInfoTextureTransformEXT` | Scale, rotate, offset or scroll all of an opaque or translucent material's textures. Not forwarded by the 32-bit bridge. See [`TextureTransforms.md`](../documentation/TextureTransforms.md). |
+
 ---
 
 ## Meshes

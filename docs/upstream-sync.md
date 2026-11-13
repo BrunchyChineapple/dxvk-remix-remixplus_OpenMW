@@ -42,6 +42,10 @@ Ported by hand: the DLFG Lite half of `09808cc70` (its DLSS-NR half was ported e
 
 Ported by hand: `3f75d648b` (bridge query completion, shared heap upload snapshots and allocator, present teardown). It corrects `8bbf141e6`, upstream's copy of our bridge transport work, which we already had in our own form. Not taken: the module bridge read position publish, the `consumeResponse` split and the bridge app tests (see the changelog entry). The rest of the range was not reviewed.
 
+## Material texture transforms, 2026-12-05
+
+Ported the Remix Plus adaptation `2575d5e33` of NVIDIA `c5f0f8e7d` (MIT). The fork retains its mesh winding extension and uses the upstream material transform attributes and extension ID.
+
 ## Starting point, 2026-10-15
 
 - `upstream/main` is at `029602f83` (2026-10-15).

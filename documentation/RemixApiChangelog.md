@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The legacy direct-present adapter keeps host configuration updates in the derived settings layer for the current session.
 
 ### Added
+- 2026-12-05. `remixapi_MaterialInfoTextureTransformEXT` (0x4E560006) chains onto
+  `remixapi_MaterialInfo` to scale, rotate, offset and scroll opaque and translucent textures.
+  See [Texture transforms](TextureTransforms.md).
 
 - An opt-in direct-present adapter for the legacy 384-byte host interface. It translates legacy moon and weather updates for NUMOS and leaves the public 328-byte interface layout unchanged.
 

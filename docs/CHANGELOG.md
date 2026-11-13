@@ -30,6 +30,14 @@ Entry format:
 
 ## 2026-12-05
 
+### Material texture transforms
+
+Opaque and translucent Remix materials can scale, rotate, offset and scroll their textures. The default transform preserves existing material keys.
+- Options added, removed or changed. None.
+- API extension. `remixapi_MaterialInfoTextureTransformEXT`.
+- Upstream. [Remix Plus 2575d5e33](https://github.com/RemixProjGroup/dxvk-remix/commit/2575d5e33bd6d427ee3af0cf1ab7076c70301a6d).
+- [Texture transform documentation](../documentation/TextureTransforms.md)
+
 ### Preserve small procedural particles
 
 Use the authored-size guard to discard only degenerate particles. The existing screen-space cull still decides whether a particle is large enough to draw.

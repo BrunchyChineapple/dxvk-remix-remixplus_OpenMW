@@ -126,6 +126,8 @@ the API, see [`docs/RemixApi.md`](docs/RemixApi.md).
 | `REMIXAPI_STRUCT_TYPE_ASSET_KEY_EXT` | `0x4E560002` |  |
 | `REMIXAPI_STRUCT_TYPE_EXTERNAL_FRAME_EXT` | `0x4E560003` |  |
 | `REMIXAPI_STRUCT_TYPE_COLOR_GRADE_EXT` | `0x4E560004` |  |
+| `REMIXAPI_STRUCT_TYPE_MESH_INFO_WINDING_EXT` | `0x4E560005` |  |
+| `REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TEXTURE_TRANSFORM_EXT` | `0x4E560006` |  |
 
 ### `remixapi_ErrorCode`
 
@@ -226,8 +228,12 @@ Texture upload API
 | `REMIXAPI_FORMAT_B8G8R8A8_SRGB` | `50,` |  |
 | `REMIXAPI_FORMAT_BC1_RGB_UNORM` | `131,` |  |
 | `REMIXAPI_FORMAT_BC1_RGB_SRGB` | `132,` |  |
-| `REMIXAPI_FORMAT_BC3_UNORM` | `135,` |  |
-| `REMIXAPI_FORMAT_BC3_SRGB` | `136,` |  |
+| `REMIXAPI_FORMAT_BC1_RGBA_UNORM` | `133,` |  |
+| `REMIXAPI_FORMAT_BC1_RGBA_SRGB` | `134,` |  |
+| `REMIXAPI_FORMAT_BC3_UNORM` | `135` | BC2 and BC3 keep their original API values, which differ from the Vulkan values. |
+| `REMIXAPI_FORMAT_BC3_SRGB` | `136` |  |
+| `REMIXAPI_FORMAT_BC2_UNORM` | `137` |  |
+| `REMIXAPI_FORMAT_BC2_SRGB` | `138` |  |
 | `REMIXAPI_FORMAT_BC5_UNORM` | `139,` |  |
 | `REMIXAPI_FORMAT_BC7_UNORM` | `145,` |  |
 | `REMIXAPI_FORMAT_BC7_SRGB` | `146,` |  |
@@ -400,6 +406,24 @@ untinted.
 | `void*` | `pNext` |  |
 | `remixapi_Float3D` | `albedoTint` |  |
 
+### `remixapi_MaterialInfoTextureTransformEXT`
+
+Chained onto remixapi_MaterialInfo, next to remixapi_MaterialInfoOpaqueEXT or
+remixapi_MaterialInfoTranslucentEXT, to scale, rotate, offset and scroll all of the material's textures.
+A zero-initialized struct with textureScale_hasvalue false is the identity. A runtime that predates
+the struct ignores it and renders the textures untransformed. See documentation/TextureTransforms.md.
+
+| Type | Field | Notes |
+| :-- | :-- | :-- |
+| `remixapi_StructType` | `sType` | REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TEXTURE_TRANSFORM_EXT |
+| `void*` | `pNext` |  |
+| `float` | `textureScrollRate` | UV units per second. 0 disables scrolling. |
+| `float` | `textureScrollAngle` | Degrees: 0 is positive U, 90 is positive V. |
+| `remixapi_Bool` | `textureScale_hasvalue` |  |
+| `remixapi_Float2D` | `textureScale_value` | Per-axis scale applied before rotation. Default: (1, 1). |
+| `remixapi_Float2D` | `textureOffset` | UV units, added after scale and rotation. |
+| `float` | `textureRotation` | Degrees around the UV origin, after scale and before offset. |
+
 ### `remixapi_MaterialInfoTranslucentEXT`
 
 | Type | Field | Notes |
@@ -490,6 +514,16 @@ untinted.
 | `uint64_t` | `hash` |  |
 | `const remixapi_MeshInfoSurfaceTriangles*` | `surfaces_values` |  |
 | `uint32_t` | `surfaces_count` |  |
+
+### `remixapi_MeshInfoWindingEXT`
+
+Declares triangle winding. The default for meshes without this extension is clockwise.
+
+| Type | Field | Notes |
+| :-- | :-- | :-- |
+| `remixapi_StructType` | `sType` |  |
+| `void*` | `pNext` |  |
+| `remixapi_Bool` | `counterClockwise` |  |
 
 ### `remixapi_MeshInfoRefreshGeometryEXT`
 
