@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### Preserve small procedural particles
+
+Use the authored-size guard to discard only degenerate particles. The existing screen-space cull still decides whether a particle is large enough to draw.
+- Options: none.
+- Commits: port of Remix Plus dev commit `22aee3888`.
+
 ### Keep DLSS-NR tone mapping finite
 
 Clamp the tone-mapped color before gamma encoding. The inverse pass preserves the original HDR pixel when any channel began below zero.
