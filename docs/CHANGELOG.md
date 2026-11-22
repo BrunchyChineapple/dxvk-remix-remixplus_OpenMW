@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### Keep DLSS-NR tone mapping finite
+
+Clamp the tone-mapped color before gamma encoding. The inverse pass preserves the original HDR pixel when any channel began below zero.
+- Options: none.
+- Commits: port of Remix Plus dev commit `9ed173c4e`.
+
 ### Smooth normals follow skinned poses
 
 Generate smooth normals from posed vertices on the skinning command list. Skinning previously overwrote the smoothing pass, which ran on the bind pose.
