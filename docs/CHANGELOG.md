@@ -28,6 +28,12 @@ Entry format:
 - Docs: [RemixApi.md](RemixApi.md)   (only if a public doc covers it)
 ```
 
+## 2026-12-05
+
+### Include the NUMOS notices in runtime packages
+
+Install the NUMOS license and notices beside its shaders and sky data. Ported from Remix Plus dev commit 010183b54.
+
 ## 2026-12-04
 
 ### Wait for top-level acceleration structures before tracing
