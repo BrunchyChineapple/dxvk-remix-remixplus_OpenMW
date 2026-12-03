@@ -228,7 +228,7 @@ The source files for the selected ports carry NVIDIA's MIT notices. Those notice
 | `f7ab46439` | 11-19 | [REMIX-6534] Avoid unnecessary mutex lock on RtxOption reads on the hot draw-path, to reduce per-draw CPU overhead | maybe | Review option concurrency guarantees before changing hot-path locking. |
 | `bbc584234` | 11-19 | Merge branch 'dev/stsyrendashi/perf-rtxoption-locks' into 'main' | skip | Merge node. Review the source changes in their own rows. |
 | `3476e758c` | 11-13 | Add particle birth masks from emitter alpha and luminance | maybe | Particle birth masking needs an authored emitter and coverage of existing effects. |
-| `a3d5ced12` | 11-19 | [REMIX-6504] Optimize texture streaming budget lookups and GPU-&gt,CPU readback | take partly | Port the cached readback allocation in cb8b67db1. Keep the fork's mip scheduling and budget code for this pass. |
+| `a3d5ced12` | 11-19 | [REMIX-6504] Optimize texture streaming budget lookups and GPU-to-CPU readback | take partly | Port the cached readback allocation in cb8b67db1. Keep the fork's mip scheduling and budget code for this pass. |
 | `5a61861c1` | 11-19 | Merge branch 'dev/stsyrendashi/perf-texture-budget' into 'main' | skip | Merge node. Review the source changes in their own rows. |
 | `884dbe2cc` | 11-20 | Merge branch 'codex/particle-texture-birth-mask' into 'main' | skip | Merge node. Review the source changes in their own rows. |
 | `01327cae7` | 11-20 | Snapshot particle picking IDs with draw geometry | maybe | Test particle picking with changing draw order first. |
@@ -285,3 +285,11 @@ The source files for the selected ports carry NVIDIA's MIT notices. Those notice
 | `88a720f54` | 12-03 | Fixed sparse rendering's blue-noise activity sampling + few infra changes. | maybe | The upstream sparse fix needs image comparisons against the fork's activity masks and compaction. |
 
 Last reviewed: `88a720f54`.
+
+### OpenMW verification
+
+Release runtime through `cb8b67db1` built and ran with OpenMW `31b3d8f37b`. Both moons were visible in the same frame over Balmora. The runtime applied the clear, foggy, rainstorm, and clear presets in order. Debug capture wrote the G-buffer images and skipped the two unallocated subsurface buffers. The settings regression and three other focused suites passed.
+
+Two clear-weather samples averaged 26.72 ms per engine frame with the candidate and 26.93 to 26.98 ms with the previous runtime. The first baseline attempt stopped during fog and wrote a freeze dump. The baseline retry completed the weather sequence.
+
+The test launcher, full results, and captures are in the local `_Comp64NvidiaTest` directory. The original working setup stayed in its separate worktrees.
