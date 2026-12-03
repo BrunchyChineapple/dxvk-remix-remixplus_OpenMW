@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-03
 
+### Prefer cached texture-feedback readback
+
+The buffer read by the CPU each frame now prefers host-cached memory and falls back through the existing allocator.
+- Options: none.
+- Upstream: readback allocation from [NVIDIA a3d5ced12](https://github.com/NVIDIAGameWorks/dxvk-remix/commit/a3d5ced12ba6e3be91b16e2ad11bc710c1f3b4a5).
+
 ### Capture debug images with optional subsurface buffers
 
 G-buffer captures skip subsurface data in scenes where those buffers were never allocated.

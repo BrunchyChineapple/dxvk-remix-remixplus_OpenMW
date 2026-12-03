@@ -1410,9 +1410,11 @@ namespace dxvk {
           feedInfo.access = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_HOST_WRITE_BIT | VK_ACCESS_HOST_READ_BIT;
           feedInfo.size = sizeInBytes;
         }
+        // The texture manager reads this buffer on the CPU each frame. Prefer cached memory;
+        // the allocator can fall back to uncached host memory when needed.
         readbackBuf = m_device->createBuffer(
           feedInfo,
-          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
           DxvkMemoryStats::Category::RTXBuffer, "Sampler Feedback Readback Buffer");
 
         // initial reset, as if all textures accessed last mip
