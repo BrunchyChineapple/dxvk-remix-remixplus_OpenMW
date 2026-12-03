@@ -5,6 +5,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An opt-in direct-present adapter for the legacy 384-byte host interface. It translates legacy moon and weather updates for NUMOS and leaves the public 328-byte interface layout unchanged.
+
 ### Removed
 - 2026-10-21: the named export `remixapi_fork_ReplayIdentityTrace` and its
   result struct `remixapi_fork_IdentityReplayResult`, with the D3D9 identity

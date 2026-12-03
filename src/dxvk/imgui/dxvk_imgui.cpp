@@ -5312,7 +5312,8 @@ namespace dxvk {
   void ImGUI::render(const Rc<DxvkContext>& ctx, VkExtent2D surfaceSize) {
     ScopedGpuProfileZone(ctx, "ImGUI Render");
 
-    const HWND gameHwnd = ctx->getCommonObjects()->getLastKnownWindowHandle();
+    const HWND inputWindow = m_hostInputWindow.load(std::memory_order_relaxed);
+    const HWND gameHwnd = inputWindow ? inputWindow : ctx->getCommonObjects()->getLastKnownWindowHandle();
     
     // We need a window to render the GUI and for input to work correctly
     if (gameHwnd == 0) {

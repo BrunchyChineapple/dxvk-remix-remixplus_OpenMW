@@ -9,6 +9,8 @@ is the source of truth; this page exists to make it discoverable.
 To move an integration from the public `rebased-9-19` runtime to this API, see
 [`RemixApi-Migration.md`](RemixApi-Migration.md).
 
+The private direct-present test adapter is available to the legacy 0.1000.0 host that allocates a 384-byte interface table. Its launcher verifies the executable before setting `DXVK_REMIX_LEGACY_DISPLAY_API=1`. The extra slots provide render-target metadata, developer-menu input routing, and the shared screen overlay. Compositor semaphore slots are empty. A host with only the public 328-byte table must leave the switch unset.
+
 To get the best CPU and GPU performance from an integration, see
 [`RemixApi-Performance.md`](RemixApi-Performance.md).
 

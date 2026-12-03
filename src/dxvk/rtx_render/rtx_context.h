@@ -152,6 +152,7 @@ namespace dxvk {
     };
     static constexpr uint32_t kMaxGpuScreenOverlayLayers = 8;
     void setGpuScreenOverlayLayers(std::vector<GpuScreenOverlaySource>&& layers);
+    void setSharedScreenOverlay(Rc<DxvkImageView> view, float opacity);
 
     static void blitImageHelper(Rc<DxvkContext> ctx, const Rc<DxvkImage>& srcImage, const Rc<DxvkImage>& dstImage, VkFilter filter);
 
@@ -439,6 +440,8 @@ namespace dxvk {
     };
     std::array<GpuScreenOverlaySlot, kMaxGpuScreenOverlayLayers> m_gpuScreenOverlay;
     uint32_t m_gpuScreenOverlayCount = 0;
+    Rc<DxvkImageView> m_sharedScreenOverlay;
+    float m_sharedScreenOverlayOpacity = 1.0f;
 
 #ifdef REMIX_DEVELOPMENT
     void queryAvailableResourceAliasing();
