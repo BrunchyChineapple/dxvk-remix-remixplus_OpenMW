@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-03
 
+### Capture debug images with optional subsurface buffers
+
+G-buffer captures skip subsurface data in scenes where those buffers were never allocated.
+- Options: none.
+- Upstream: [NVIDIA 07f5c6b37](https://github.com/NVIDIAGameWorks/dxvk-remix/commit/07f5c6b37166057777c697894895cd44135d8a93).
+
 ### Preserve hand-authored runtime settings
 
 Saving a configuration layer keeps the original text for its hand-authored NoSave settings. Runtime edits remain transient, and removing a setting from the layer removes it from the saved file.
