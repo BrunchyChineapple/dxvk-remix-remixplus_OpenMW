@@ -379,8 +379,14 @@ namespace dxvk {
       return false;
     }
     
-    // Write all options from this layer into a Config (save all values, not just changed)
     Config layerConfig;
+    // Preserve file-authored values for options that writeOptions excludes.
+    for (const auto& [key, value] : getConfig().getOptions()) {
+      const RtxOptionImpl* option = RtxOptionImpl::getOptionByFullName(key);
+      if (option != nullptr && (option->getFlags() & RtxOptionFlags::NoSave) != 0 && option->hasValueInLayer(this)) {
+        layerConfig.setOption(key, value);
+      }
+    }
     RtxOptionManager::writeOptions(layerConfig, this, false);
     setConfig(layerConfig);
     

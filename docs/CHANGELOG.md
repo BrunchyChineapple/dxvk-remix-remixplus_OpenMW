@@ -28,6 +28,14 @@ Entry format:
 - Docs: [RemixApi.md](RemixApi.md)   (only if a public doc covers it)
 ```
 
+## 2026-12-03
+
+### Preserve hand-authored runtime settings
+
+Saving a configuration layer keeps the original text for its hand-authored NoSave settings. Runtime edits remain transient, and removing a setting from the layer removes it from the saved file.
+- Options: none.
+- Upstream: [NVIDIA e26315c91](https://github.com/NVIDIAGameWorks/dxvk-remix/commit/e26315c91c52081cebdaab975414f135753ac1f9).
+
 ## 2026-10-30
 
 ### Remix API: repeated materials, identical transforms and the texture lock
