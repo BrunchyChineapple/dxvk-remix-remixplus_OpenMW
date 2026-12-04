@@ -4403,10 +4403,7 @@ namespace dxvk {
 
     static const bool legacyDisplayHost = env::getEnvVar("DXVK_REMIX_LEGACY_DISPLAY_API") == "1";
     const bool legacyDirectDraw = legacyDisplayHost && state.drawCall.getTransformData().instancesToObject == nullptr;
-    if (legacyDirectDraw && pReplacements == nullptr && replacementInstance->activeReplacements != nullptr &&
-        std::none_of(replacementInstance->activeReplacements->replacements.begin(),
-          replacementInstance->activeReplacements->replacements.end(),
-          [](const AssetReplacement& prim) { return prim.instancesToObject != nullptr; })) {
+    if (legacyDirectDraw && pReplacements == nullptr && replacementInstance->activeReplacements != nullptr) {
       // Retire the old meshes and attached lights when a reload or setting removes the bucket.
       replacementInstance->clear();
     }
@@ -4472,10 +4469,7 @@ namespace dxvk {
     reportExternalPreserveOutcome(false);
 
     if (pReplacements) {
-      const bool trackLegacyReplacement = legacyDirectDraw &&
-        std::none_of(pReplacements->replacements.begin(), pReplacements->replacements.end(),
-          [](const AssetReplacement& prim) { return prim.instancesToObject != nullptr; });
-      if (trackLegacyReplacement && replacementInstance->activeReplacements != pReplacements) {
+      if (legacyDirectDraw && replacementInstance->activeReplacements != pReplacements) {
         replacementInstance->clear();
       }
       // Use the first submesh as the geometry template. Clear externalMaterial so the
@@ -4499,10 +4493,9 @@ namespace dxvk {
       // drawReplacements does not mark the replacement instance seen, so a second
       // replaced draw of the same mesh this frame could take it over through the tracker's nearest-neighbour match
       // (two retained instances fighting over one, both invisible), and the unseen-instance GC recreates it every
-      // few frames. The legacy host submits its non-instanced meshes every frame, including the
-      // parents of authored lights. Keeping those replacements alive lets their BLAS finish building.
-      // Leave point-instancer batches on their existing lifetime path.
-      if (retainedOwnMap || trackLegacyReplacement) {
+      // few frames. The legacy host submits these source meshes individually, even when a replacement
+      // adds a point-instancer batch. Keep all of these replacements alive so their BLAS can finish building.
+      if (retainedOwnMap || legacyDirectDraw) {
         replacementInstance->frameLastSeen = m_device->getCurrentFrameId();
       }
       return;
