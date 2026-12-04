@@ -167,6 +167,15 @@ enum class FroxelConsumerCacheQuality : int {
                args.minValue = Vector3(0.0f, 0.0f, 0.0f), args.maxValue = Vector3(1.0f, 1.0f, 1.0f));
     RTX_OPTION_ARGS("rtx.volumetrics", float, transmittanceMeasurementDistanceMeters, 500.0f, "The distance the specified transmittance color was measured at. Lower distances indicate a denser medium.  The unit of measurement is meters, respects scene scale.",
                     args.minValue = 0.0f);
+    RTX_OPTION_ARGS("rtx.volumetrics", float, fogAmbientBrightness, 0.0f,
+                    "Adds ambient in-scattering at this luminance using the fog hue. Works with weather supplied by API hosts.",
+                    args.minValue = 0.0f, args.maxValue = 50.0f);
+    RTX_OPTION_ARGS("rtx.volumetrics", bool, fogDensityDecoupleFromColor, false,
+                    "Compute extinction from neutral reference transmittance and measurement distance, independent of fog tint.",
+                    args.flags = RtxOptionFlags::UserSetting);
+    RTX_OPTION_ARGS("rtx.volumetrics", float, fogDensityReferenceTransmittance, 0.4f,
+                    "Linear transmittance at the measurement distance when fog density is decoupled from fog tint.",
+                    args.minValue = 0.001f, args.maxValue = 0.999f, args.flags = RtxOptionFlags::UserSetting);
     RTX_OPTION_ARGS("rtx.volumetrics", Vector3, singleScatteringAlbedo, Vector3(0.999f, 0.999f, 0.999f),
                "The single scattering albedo (otherwise known as the particle albedo) representing the ratio of scattering to absorption.\n"
                "While color-like in many ways this value is assumed to be more of a mathematical albedo (unlike material albedo which is treated more as a color), and is therefore treated as linearly encoded data (not gamma).",

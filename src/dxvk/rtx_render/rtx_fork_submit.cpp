@@ -6,6 +6,7 @@
 #include "rtx_asset_replacer.h"   // AssetReplacer, AssetReplacement
 #include "rtx_options.h"          // RtxOptions::*, fast_unordered_set, InstanceCategories
 #include "rtx_scene_manager.h"    // SceneManager, DrawCallMetaInfo
+#include "rtx_terrain_baker.h"     // TerrainBaker::enableBaking
 
 #include "dxvk_device.h"          // DxvkDevice::getCommon()->getResources()
 
@@ -41,9 +42,29 @@ namespace fork_hooks {
     } else {
       pReplacementMaterial = replacer.getReplacementMaterial(material->getHash());
     }
-    if (pReplacementMaterial != nullptr) {
-      material = pReplacementMaterial.get();
+    // Capture-authored material keys use the albedo hash. The API material hash also
+    // incorporates other textures and constants, so it may differ.
+    if (pReplacementMaterial == nullptr && material->getType() == MaterialDataType::Opaque) {
+      const auto& albedo = material->getOpaqueMaterialData().getAlbedoOpacityTexture();
+      if (albedo.isValid() && albedo.getImageHash() != 0 && albedo.getImageHash() != kEmptyHash) {
+        pReplacementMaterial = replacer.getReplacementMaterial(albedo.getImageHash());
+      }
     }
+    if (pReplacementMaterial == nullptr) {
+      return nullptr;
+    }
+
+    // Preserve the source material's fields where a USD override leaves them unauthored.
+    if (pReplacementMaterial->getType() == material->getType()) {
+      if (material->getType() == MaterialDataType::Opaque) {
+        pReplacementMaterial = std::make_shared<MaterialData>(*pReplacementMaterial);
+        pReplacementMaterial->getOpaqueMaterialData().merge(material->getOpaqueMaterialData());
+      } else if (material->getType() == MaterialDataType::Translucent) {
+        pReplacementMaterial = std::make_shared<MaterialData>(*pReplacementMaterial);
+        pReplacementMaterial->getTranslucentMaterialData().merge(material->getTranslucentMaterialData());
+      }
+    }
+    material = pReplacementMaterial.get();
     return pReplacementMaterial;
   }
 
@@ -81,6 +102,18 @@ namespace fork_hooks {
       applyCategory(RtxOptions::antiCullingTextures(), InstanceCategories::IgnoreAntiCulling);
       applyCategory(RtxOptions::motionBlurMaskOutTextures(), InstanceCategories::IgnoreMotionBlur);
       applyCategory(RtxOptions::hideInstanceTextures(), InstanceCategories::Hidden);
+    }
+
+    if (drawCall.testCategoryFlags(InstanceCategories::Terrain)) {
+      // Terrain layers carry their coverage in vertex alpha.
+      LegacyMaterialData& terrainMaterial = drawCall.modifyMaterialData();
+      terrainMaterial.textureAlphaOperation = DxvkRtTextureOperation::Modulate;
+      terrainMaterial.textureAlphaArg1Source = RtTextureArgSource::Texture;
+      terrainMaterial.textureAlphaArg2Source = RtTextureArgSource::VertexColor0;
+
+      if (RtxOptions::terrainAsDecalsEnabledIfNoBaker() && !TerrainBaker::enableBaking()) {
+        drawCall.setCategory(InstanceCategories::DecalStatic, true);
+      }
     }
   }
 

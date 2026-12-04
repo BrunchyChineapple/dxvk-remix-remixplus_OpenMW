@@ -26,6 +26,7 @@
 #include <limits>
 
 #include "rtx_fork_hooks.h"
+#include "rtx_asset_replacer.h"
 #include "rtx_light_manager.h"
 #include "rtx_context.h"
 #include "rtx_options.h"
@@ -91,6 +92,7 @@ namespace dxvk {
     }
     m_lights.clear();
     m_linearizedLights.clear();
+    m_externalLightReplacements.clear();
     m_lightDebugUILock.unlock();
   }
 
@@ -238,6 +240,72 @@ namespace dxvk {
     }
   }
 
+  void LightManager::appendExternalLights() {
+    for (auto it = m_externalLightReplacements.begin(); it != m_externalLightReplacements.end();) {
+      if (m_externalActiveLightList.count(it->first) == 0) {
+        it = m_externalLightReplacements.erase(it);
+      } else {
+        ++it;
+      }
+    }
+
+    auto& assetReplacer = *device()->getCommon()->getSceneManager().getAssetReplacer();
+    for (const auto handle : m_externalActiveLightList) {
+      auto found = m_externalLights.find(handle);
+      if (found == m_externalLights.end()) {
+        continue;
+      }
+
+      RtLight& original = found->second;
+      auto bucket = original.getType() == RtLightType::Sphere
+        ? assetReplacer.getReplacementsForLight(original.getInitialHash())
+        : nullptr;
+      if (bucket == nullptr) {
+        m_externalLightReplacements.erase(handle);
+        m_linearizedLights.push_back(&original);
+        continue;
+      }
+
+      auto& replacement = m_externalLightReplacements[handle];
+      if (replacement.bucket != bucket) {
+        replacement.bucket = bucket;
+        replacement.lights.clear();
+        replacement.lights.reserve(bucket->replacements.size());
+      }
+
+      const Matrix4 transform(original.getPosition());
+      size_t slot = 0;
+      for (const auto& asset : bucket->replacements) {
+        if (asset.type != AssetReplacement::eLight || !asset.lightData.has_value()) {
+          continue;
+        }
+
+        LightData lightData = *asset.lightData;
+        lightData.merge(original.getSphereLight());
+        RtLight light = lightData.toRtLight();
+        if (lightData.relativeTransform()) {
+          light.applyTransform(transform);
+        }
+
+        if (slot < replacement.lights.size()) {
+          updateLight(replacement.lights[slot], light);
+          replacement.lights[slot] = light;
+        } else {
+          replacement.lights.push_back(light);
+        }
+        ++slot;
+      }
+
+      if (replacement.lights.empty()) {
+        m_linearizedLights.push_back(&original);
+      } else {
+        for (RtLight& light : replacement.lights) {
+          m_linearizedLights.push_back(&light);
+        }
+      }
+    }
+  }
+
   void LightManager::prepareSceneData(Rc<DxvkContext> ctx, CameraManager const& cameraManager) {
     ScopedCpuProfileZone();
     // Ensure external light updates/removals are applied before we linearize and draw UI
@@ -373,12 +441,7 @@ namespace dxvk {
       m_linearizedLights.emplace_back(&pair.second);
     }
 
-    for (auto& handle : m_externalActiveLightList) {
-      auto found = m_externalLights.find(handle);
-      if (found != m_externalLights.end()) {
-        m_linearizedLights.emplace_back(&found->second);
-     }
-    }
+    appendExternalLights();
 
     // Count the active light of each type
 

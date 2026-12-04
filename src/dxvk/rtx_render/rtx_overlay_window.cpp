@@ -1,10 +1,12 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <algorithm>
+#include <vector>
 #include "rtx_fork_hooks.h"
 #include "rtx_overlay_window.h"
 #include "../imgui/dxvk_imgui.h"
 #include "imgui/imgui_impl_win32.h"
+#include "../../util/util_env.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -244,6 +246,27 @@ void GameOverlay::gameWndProcHandler(HWND gameHwnd, UINT msg, WPARAM wParam, LPA
   }
 }
 
+static void recoverRawMouseRegistration(HWND overlayWindow) {
+  UINT count = 0;
+  if (GetRegisteredRawInputDevices(nullptr, &count, sizeof(RAWINPUTDEVICE)) == UINT(-1)) {
+    return;
+  }
+
+  std::vector<RAWINPUTDEVICE> devices(count);
+  if (GetRegisteredRawInputDevices(devices.data(), &count, sizeof(RAWINPUTDEVICE)) == UINT(-1)) {
+    return;
+  }
+  const auto isMouse = [](const RAWINPUTDEVICE& device) {
+    return device.usUsagePage == 0x01 && device.usUsage == 0x02;
+  };
+  if (std::none_of(devices.begin(), devices.end(), isMouse)) {
+    const RAWINPUTDEVICE mouse { 0x01, 0x02, RIDEV_INPUTSINK, overlayWindow };
+    if (RegisterRawInputDevices(&mouse, 1, sizeof(mouse))) {
+      Logger::info("Remix overlay: restored raw mouse input after the native host released it");
+    }
+  }
+}
+
 void GameOverlay::update(HWND gameHwnd) {
   if (m_gameHwnd == 0) {
     m_gameHwnd = gameHwnd;
@@ -253,6 +276,14 @@ void GameOverlay::update(HWND gameHwnd) {
       Sleep(0);
     }
     // update returns with a valid overlay window HWND
+  }
+
+  // Native hosts can replace our process-wide mouse registration in relative
+  // mode and remove it when they unlock the pointer. Recover the missing input
+  // after that handoff, without taking over a registration the host still owns.
+  static const bool legacyNativeHost = env::getEnvVar("DXVK_REMIX_LEGACY_DISPLAY_API") == "1";
+  if (legacyNativeHost && m_hwnd && RtxOptions::showUI() != UIType::None && isOurForeground()) {
+    recoverRawMouseRegistration(m_hwnd);
   }
 }
 
@@ -504,7 +535,12 @@ void GameOverlay::windowThreadMain() {
   // Keyboard
   rid[1].usUsagePage = 0x01;
   rid[1].usUsage = 0x06;
-  rid[1].dwFlags = RIDEV_INPUTSINK | RIDEV_NOLEGACY;
+  rid[1].dwFlags = RIDEV_INPUTSINK;
+  // The legacy display API can host Remix in the game's own process. SDL
+  // needs WM_KEYDOWN and WM_CHAR there, and NOLEGACY suppresses them process-wide.
+  if (env::getEnvVar("DXVK_REMIX_LEGACY_DISPLAY_API") != "1") {
+    rid[1].dwFlags |= RIDEV_NOLEGACY;
+  }
   rid[1].hwndTarget = m_hwnd;
 
   if (!RegisterRawInputDevices(rid, 2, sizeof(RAWINPUTDEVICE))) {

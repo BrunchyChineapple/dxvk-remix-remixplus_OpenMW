@@ -22,6 +22,7 @@
 #pragma once
 
 #include <algorithm>
+#include <charconv>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -131,6 +132,7 @@ private:
     std::vector<AssetReplacement>& meshes;
     fast_unordered_cache<uint32_t> pathHashToIndexMap;
     AssetReplacements* target = nullptr;
+    bool allowOriginal = true;
   };
 
 
@@ -162,6 +164,8 @@ private:
   void processGraph(Args& args, const uint32_t index);
   bool processReplacement(Args& args);
   void processReplacementRecursive(Args& args, const pxr::UsdPrim& prim, bool isRoot = false);
+  bool processWorldAnchoredInstancers(const Rc<DxvkContext>& context, pxr::UsdGeomXformCache& xformCache,
+                                     AssetReplacements& target, pxr::UsdPrim prim, WorldAnchoredInstancerGroups& groups);
 
   Categorizer processCategoryFlags(const pxr::UsdPrim& prim);
 
@@ -1351,7 +1355,7 @@ bool UsdMod::Impl::processReplacement(Args& args) {
   
   // Want the original draw call to occupy the first index in the replacements vector, so that the indices of the
   // asset replacements line up with the indices of the Entities being drawn.
-  if (preserveGameObject(args.rootPrim)) {
+  if (args.allowOriginal && preserveGameObject(args.rootPrim)) {
     // append the mesh token to the root path, to match with components that target the captured mesh.  Should match lss::gTokMesh.
     static const pxr::TfToken kMeshToken("mesh");
     args.meshes.push_back(AssetReplacement(args.rootPrim.GetPrimPath().AppendChild(kMeshToken).GetString()));
@@ -1409,6 +1413,55 @@ void UsdMod::Impl::processReplacementRecursive(Args& args, const pxr::UsdPrim& p
   for (auto child : children) {
     processReplacementRecursive(args, child);
   }
+}
+
+bool UsdMod::Impl::processWorldAnchoredInstancers(const Rc<DxvkContext>& context, pxr::UsdGeomXformCache& xformCache,
+                                                AssetReplacements& target, pxr::UsdPrim prim,
+                                                WorldAnchoredInstancerGroups& groups) {
+  if (isShuttingDown()) {
+    return false;
+  }
+
+  static const pxr::TfToken anchorToken("scatterAnchorMesh");
+  static const pxr::TfToken cellXToken("scatterCellX");
+  static const pxr::TfToken cellYToken("scatterCellY");
+  const auto anchor = prim.GetCustomDataByKey(anchorToken);
+  if (!anchor.IsHolding<std::string>()) {
+    for (const auto& child : prim.GetFilteredChildren(pxr::UsdPrimIsActive)) {
+      if (!processWorldAnchoredInstancers(context, xformCache, target, child, groups)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  std::string_view text = anchor.UncheckedGet<std::string>();
+  if (text.substr(0, 2) == "0x" || text.substr(0, 2) == "0X") {
+    text.remove_prefix(2);
+  }
+  XXH64_hash_t anchorHash = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), anchorHash, 16);
+  if (error != std::errc() || end != text.data() + text.size() || anchorHash == 0) {
+    Logger::warn(str::format("[RTX Scatter] Invalid anchor hash for ", prim.GetPath().GetString()));
+    return true;
+  }
+
+  auto bucket = std::make_shared<ReplacementBucket>();
+  Args args = {context, xformCache, prim, bucket->replacements};
+  args.target = &target;
+  args.allowOriginal = false;
+  if (!processReplacement(args) || bucket->replacements.empty()) {
+    return true;
+  }
+
+  const auto cellX = prim.GetCustomDataByKey(cellXToken);
+  const auto cellY = prim.GetCustomDataByKey(cellYToken);
+  const auto cell = cellX.IsHolding<int>() && cellY.IsHolding<int>()
+    ? std::optional(std::pair<int32_t, int32_t>(cellX.UncheckedGet<int>(), cellY.UncheckedGet<int>())) : std::nullopt;
+  const std::string identity = str::format(m_owner.m_filePath.string(), '|', prim.GetPath().GetString());
+  const auto identityHash = XXH3_64bits(identity.data(), identity.size());
+  groups.push_back({anchorHash, identityHash, cell, std::move(bucket)});
+  return true;
 }
 
 
@@ -1804,6 +1857,11 @@ bool UsdMod::Impl::applyPendingRebuild(const Rc<DxvkContext>& context, AssetChan
     const auto& materials = assets[static_cast<size_t>(ModAssetKind::Material)];
     const auto& meshes = assets[static_cast<size_t>(ModAssetKind::Mesh)];
     const auto& lights = assets[static_cast<size_t>(ModAssetKind::Light)];
+    const auto publishedMeshes = std::count_if(meshes.begin(), meshes.end(), [&](auto hash) {
+      return m_owner.m_replacements->get<AssetReplacement::eMesh>(hash) != nullptr;
+    });
+    Logger::info(str::format("[OpenMW probe] Published ", publishedMeshes, " of ", meshes.size(),
+      " mesh replacement buckets from ", m_pending.openedFilePath));
     m_pending.changes.dirtyMatHashes.insert(materials.begin(), materials.end());
     m_pending.changes.dirtyMeshHashes.insert(meshes.begin(), meshes.end());
     m_pending.changes.dirtyLightHashes.insert(lights.begin(), lights.end());
@@ -1815,6 +1873,10 @@ bool UsdMod::Impl::applyPendingRebuild(const Rc<DxvkContext>& context, AssetChan
 
   if (m_pending.isInitialLoad) {
     m_openedFilePath = m_pending.openedFilePath;
+    Logger::info(str::format("[RTX-Replacement] Loaded ", m_openedFilePath,
+      " (", m_pending.changes.dirtyMeshHashes.size(), " mesh keys, ",
+      m_pending.changes.dirtyMatHashes.size(), " material keys, ",
+      m_pending.changes.dirtyLightHashes.size(), " light keys)"));
 
     // Register file-change notifications now that the initial walk is complete.
     // reloadOnChanged is read live in checkForChanges, so toggling it at runtime
@@ -2114,6 +2176,17 @@ bool UsdMod::Impl::processUSD(const Rc<DxvkContext>& context, AssetReplacements&
       }
     }
   }
+
+  WorldAnchoredInstancerGroups worldAnchoredInstancers;
+  const auto scatterRoot = stage->GetPrimAtPath(pxr::SdfPath("/RootNode/ScatterBrush"));
+  if (scatterRoot && scatterRoot.IsActive() &&
+      !processWorldAnchoredInstancers(context, xformCache, target, scatterRoot, worldAnchoredInstancers)) {
+    return false;
+  }
+  if (!worldAnchoredInstancers.empty()) {
+    Logger::status(str::format("[RTX Scatter] world-anchored groups loaded: ", worldAnchoredInstancers.size()));
+  }
+  target.setWorldAnchoredInstancers(std::move(worldAnchoredInstancers));
 
   // flush entire cache, kinda a sledgehammer
   context->emitMemoryBarrier(0,

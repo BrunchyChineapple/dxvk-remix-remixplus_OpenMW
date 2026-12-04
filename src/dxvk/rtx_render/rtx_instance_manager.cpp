@@ -977,6 +977,15 @@ namespace dxvk {
     if (!isFirstUpdateThisFrame) {
       // This is probably the same instance, being drawn twice!  Merge it
       mergeInstanceHeuristics(currentInstance, drawCall, alphaState);
+
+      // External terrain layers can share an instance. Keep their coverage operation on merged updates.
+      if (legacyOverride == nullptr && drawCall.getGeometryData().externalMesh != nullptr &&
+          drawCall.testCategoryFlags(InstanceCategories::Terrain) &&
+          legacySurface.textureAlphaArg2Source == RtTextureArgSource::VertexColor0) {
+        currentInstance.surface.textureAlphaArg1Source = legacySurface.textureAlphaArg1Source;
+        currentInstance.surface.textureAlphaArg2Source = legacySurface.textureAlphaArg2Source;
+        currentInstance.surface.textureAlphaOperation = legacySurface.textureAlphaOperation;
+      }
     }
     
     // A material override below points materialData here, and preserveInstance() reads it at the end of this function.

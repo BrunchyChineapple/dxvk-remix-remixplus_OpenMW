@@ -1038,17 +1038,32 @@ namespace dxvk {
       showWeatherPresetWindow(ctx.ptr());
     }
 
+    const bool drawOverlayCursor = showUI != UIType::None && RtxOptions::showUICursor();
+    ImGui::GetIO().MouseDrawCursor = drawOverlayCursor;
     if (showUI == UIType::None) {
       ImGui::CloseCurrentPopup();
-      ImGui::GetIO().MouseDrawCursor = false;
+      // Undo only the changes this overlay made to the game's Win32 display count.
+      while (m_cursorVisibilityAdjustment > 0) {
+        ::ShowCursor(FALSE);
+        --m_cursorVisibilityAdjustment;
+      }
+      while (m_cursorVisibilityAdjustment < 0) {
+        ::ShowCursor(TRUE);
+        ++m_cursorVisibilityAdjustment;
+      }
     } else {
-      if (RtxOptions::showUICursor()) {
-        ImGui::GetIO().MouseDrawCursor = true;
-        // Force display counter into invisible state
-        while (ShowCursor(FALSE) >= 0) { }
-      } else {
-        // Force display counter into visible state
-        while (ShowCursor(TRUE) < 0) {  }
+      CURSORINFO cursorInfo {};
+      cursorInfo.cbSize = sizeof(cursorInfo);
+      const bool showSystemCursor = !drawOverlayCursor;
+      if (::GetCursorInfo(&cursorInfo)) {
+        const bool systemCursorVisible = (cursorInfo.flags & CURSOR_SHOWING) != 0;
+        if (systemCursorVisible != showSystemCursor) {
+          int displayCount;
+          do {
+            displayCount = ::ShowCursor(showSystemCursor);
+            m_cursorVisibilityAdjustment += showSystemCursor ? 1 : -1;
+          } while ((displayCount >= 0) != showSystemCursor);
+        }
       }
     }
 
@@ -5517,7 +5532,6 @@ namespace dxvk {
     //  inflation.
     freeUnusedMemory();
 
-    ::ShowCursor(m_prevCursorVisible);
     if (RtxOptions::restoreCursorPosition()) {
       ::SetPhysicalCursorPos(m_cachedGameCursorX, m_cachedGameCursorY);
     }
@@ -5528,10 +5542,6 @@ namespace dxvk {
     //  user may want to make some changes to various settings and so they
     //  should have all available memory to do so.
     freeUnusedMemory();
-
-    CURSORINFO info;
-    GetCursorInfo(&info);
-    m_prevCursorVisible = info.flags == CURSOR_SHOWING;
 
     // Use physical cursor position to avoid DPI scaling issues
     POINT pt;

@@ -151,6 +151,32 @@ namespace dxvk {
     }
   }
 
+  void LightData::merge(const RtSphereLight& light) {
+    LightData input { LightType::Sphere };
+    input.m_position = light.getPosition();
+    input.m_Radius = light.getRadius();
+    input.m_VolumetricRadianceScale = light.getVolumetricRadianceScale();
+
+    const Vector3 radiance = light.getRadiance();
+    input.m_Intensity = std::max({ radiance.x, radiance.y, radiance.z });
+    if (input.m_Intensity > 0.0f) {
+      input.m_Color = radiance / input.m_Intensity;
+    }
+
+    const RtLightShaping& shaping = light.getShaping();
+    if (shaping.getEnabled()) {
+      input.m_zAxis = shaping.getDirection();
+      input.m_ConeAngleRadians = std::acos(std::clamp(shaping.getCosConeAngle(), -1.0f, 1.0f));
+      input.m_ConeSoftness = shaping.getConeSoftness();
+      input.m_Focus = shaping.getFocusExponent();
+    }
+
+    merge(input);
+    if (m_lightType == LightType::Unknown) {
+      m_lightType = LightType::Sphere;
+    }
+  }
+
   // Note: This can only be called after LightData::deserialize has been called due to relying on deserialized values.
   bool LightData::isShapingEnabled() const {
     return m_ConeAngleRadians != (180.f * kDegreesToRadians) || m_ConeSoftness != 0.0f || m_Focus != 0.0f;

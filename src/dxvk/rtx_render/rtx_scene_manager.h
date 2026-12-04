@@ -62,6 +62,7 @@ class DxvkContext;
 class DxvkDevice;
 struct AssetReplacement;
 struct AssetReplacer;
+struct WorldAnchoredInstancerGroup;
 class OpacityMicromapManager;
 class CoreMaterialBuilder;
 class TerrainBaker;
@@ -478,6 +479,7 @@ public:
 
   // Mesh hash tracking
   void trackMeshHash(XXH64_hash_t meshHash);
+  void trackExternalScatterAnchor(XXH64_hash_t meshHash, bool terrain);
   bool isMeshHashUsedThisFrame(XXH64_hash_t meshHash) const;
   uint32_t getMeshHashUsageCount(XXH64_hash_t meshHash) const;
   void clearFrameMeshHashes();
@@ -588,6 +590,7 @@ private:
   void onInstanceDestroyed(RtInstance& instance);
 
   void drawReplacements(Rc<DxvkContext> ctx, const SceneDraw* input, const std::shared_ptr<const ReplacementBucket>& pReplacements, MaterialData& renderMaterialData, ReplacementInstance* replacementInstance);
+  void submitWorldAnchoredInstancers(Rc<DxvkContext> ctx);
 
   // Build the per-replacement SceneDraw used by both the dynamic (drawReplacements) and
   // preserve (syncPreservedReplacementMeshesState) paths so they always feed the same input
@@ -749,6 +752,10 @@ private:
 
   // Mesh hash tracking for current frame (hash -> count)
   std::unordered_map<XXH64_hash_t, uint32_t> m_currentFrameMeshHashes;
+  std::vector<std::shared_ptr<const std::vector<WorldAnchoredInstancerGroup>>> m_worldAnchoredInstancers;
+  bool m_scatterTerrainDrawn = false;
+  uint32_t m_lastScatterSubmitted = 0;
+  uint32_t m_lastScatterDeferred = 0;
 
   DrawCallTracker m_drawCallTracker;
 

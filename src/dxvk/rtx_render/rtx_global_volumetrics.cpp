@@ -24,6 +24,7 @@
 #include "dxvk_device.h"
 #include "rtx_render/rtx_shader_manager.h"
 #include "rtx_composite.h"
+#include "rtx_numos_settings.h"
 
 #include "rtx/pass/common_binding_indices.h"
 #include "rtx/pass/volumetrics/volume_integrate_binding_indices.h"
@@ -597,12 +598,30 @@ namespace dxvk {
       multiScatteringEstimate = fogState.color * fogRemapColorMultiscatteringScale();
     }
 
-    // Calculate scattering and attenuation coefficients for the volume
+    // In API-driven NUMOS weather, fade the daytime fog correction near the horizon.
+    // A constant ambient floor would make fog glow after dark.
+    const bool numosHostWeather = fogState.mode == frontend::FogMode::None && RtxOptions::skyMode() == SkyMode::Numos;
+    const float daylight = numosHostWeather
+      ? std::clamp(NumosSettings::resolved().sunElevation / 6.0f, 0.0f, 1.0f)
+      : 1.0f;
+    const float ambientBrightness = fogAmbientBrightness() * daylight;
+    if (ambientBrightness > 0.0f) {
+      const Vector3 fogColor = fogState.mode == frontend::FogMode::None ? transmittanceColorLinear : fogState.color;
+      const float luminance = sRGBLuminance(fogColor);
+      const Vector3 fogHue = luminance > 1.0e-3f ? fogColor * (1.0f / luminance) : Vector3(1.0f);
+      multiScatteringEstimate = fogHue * ambientBrightness;
+    }
 
+    Vector3 densityTransmittance = transmittanceColorLinear;
+    if (fogDensityDecoupleFromColor() && daylight > 0.0f) {
+      const float reference = std::clamp(fogDensityReferenceTransmittance(), MinTransmittanceValue, MaxTransmittanceValue);
+      densityTransmittance = transmittanceColorLinear * (1.0f - daylight) + Vector3(reference * daylight);
+    }
+    const float measurementDistance = std::max(transmittanceMeasurementDistance, 1.0e-6f);
     Vector3 const volumetricAttenuationCoefficient{
-      -log(transmittanceColorLinear.x) / transmittanceMeasurementDistance,
-      -log(transmittanceColorLinear.y) / transmittanceMeasurementDistance,
-      -log(transmittanceColorLinear.z) / transmittanceMeasurementDistance
+      -log(densityTransmittance.x) / measurementDistance,
+      -log(densityTransmittance.y) / measurementDistance,
+      -log(densityTransmittance.z) / measurementDistance
     };
     Vector3 const volumetricScatteringCoefficient{ volumetricAttenuationCoefficient * singleScatteringAlbedo() };
 

@@ -54,8 +54,8 @@ namespace fork_hooks {
 
     switch (msg) {
     // Keyboard, gated like the mouse below. Path B also delivers keyboard input: the ImGui Win32 backend
-    // handles WM_INPUT for RIM_TYPEKEYBOARD (keys and text), and RIDEV_NOLEGACY only suppresses the
-    // overlay's legacy WM_KEY* messages. Forwarding while raw input is recent would double every key.
+    // handles WM_INPUT for RIM_TYPEKEYBOARD (keys and text). Forwarding while raw input is recent
+    // would double every key when the application also receives legacy keyboard messages.
     case WM_KEYDOWN:
     case WM_KEYUP:
     case WM_SYSKEYDOWN:

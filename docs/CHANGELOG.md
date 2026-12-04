@@ -30,6 +30,16 @@ Entry format:
 
 ## 2026-12-03
 
+### Restore mouse input in the Remix overlay on native hosts
+The developer menu recovers its raw mouse input after an in-process host leaves relative mouse mode and removes the registration.
+
+### Restore the game cursor after closing the Remix overlay
+The overlay balances its Win32 cursor visibility changes when it closes, so games can show their cursor again.
+
+### Apply USD light edits to native Remix sphere lights
+
+Native Remix API sphere lights now use their matching USD light overrides and attach authored child lights relative to the source. The replacement instances follow the source's active lifetime and retain their temporal identities across consecutive frames.
+
 ### Prefer cached texture-feedback readback
 
 The buffer read by the CPU each frame now prefers host-cached memory and falls back through the existing allocator.

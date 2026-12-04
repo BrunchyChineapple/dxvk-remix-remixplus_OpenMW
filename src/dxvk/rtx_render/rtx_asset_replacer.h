@@ -130,6 +130,15 @@ namespace dxvk {
     mutable std::atomic<bool> stale { false };
   };
 
+  struct WorldAnchoredInstancerGroup {
+    XXH64_hash_t anchorMeshHash;
+    XXH64_hash_t identityHash;
+    std::optional<std::pair<int32_t, int32_t>> cell;
+    std::shared_ptr<ReplacementBucket> bucket;
+  };
+
+  using WorldAnchoredInstancerGroups = std::vector<WorldAnchoredInstancerGroup>;
+
   struct SecretReplacement {
     const std::string header;
     const std::string name;
@@ -157,10 +166,11 @@ namespace dxvk {
     bool fullMeshRebuild  = false;
     bool fullLightRebuild = false;
     bool fullMatRebuild   = false;
+    bool worldAnchoredInstancersChanged = false;
 
     bool empty() const {
       return dirtyMeshHashes.empty() && dirtyLightHashes.empty() && dirtyMatHashes.empty()
-          && !fullMeshRebuild && !fullLightRebuild && !fullMatRebuild;
+          && !fullMeshRebuild && !fullLightRebuild && !fullMatRebuild && !worldAnchoredInstancersChanged;
     }
 
     void merge(const AssetChanges& other) {
@@ -170,6 +180,7 @@ namespace dxvk {
       fullMeshRebuild  = fullMeshRebuild  || other.fullMeshRebuild;
       fullLightRebuild = fullLightRebuild || other.fullLightRebuild;
       fullMatRebuild   = fullMatRebuild   || other.fullMatRebuild;
+      worldAnchoredInstancersChanged |= other.worldAnchoredInstancersChanged;
     }
   };
 
@@ -177,6 +188,16 @@ namespace dxvk {
   // Contains and owns the replacements, material and geometry objects.
   class AssetReplacements {
   public:
+    void setWorldAnchoredInstancers(WorldAnchoredInstancerGroups&& groups) {
+      std::lock_guard<sync::Spinlock> lock(m_spinlock);
+      m_worldAnchoredInstancers = std::make_shared<const WorldAnchoredInstancerGroups>(std::move(groups));
+    }
+
+    std::shared_ptr<const WorldAnchoredInstancerGroups> worldAnchoredInstancers() const {
+      std::lock_guard<sync::Spinlock> lock(m_spinlock);
+      return m_worldAnchoredInstancers;
+    }
+
     // Returns the bucket of replacements of type T for a given hash value, or a nullptr
     // if no replacements were found. The strong ref is copied under the lock, so the
     // caller's bucket stays alive even if another thread replaces the map entry.
@@ -332,6 +353,7 @@ namespace dxvk {
       // Replaced/erased entries are destroyed after the lock below is released, not while
       // other threads are busy-spinning on it.
       std::vector<std::shared_ptr<void>> doomed;
+      std::shared_ptr<const WorldAnchoredInstancerGroups> retiredInstancers;
       {
         std::scoped_lock lock(m_spinlock, src.m_spinlock);
 
@@ -372,6 +394,18 @@ namespace dxvk {
         };
         staleAndReplace(m_meshReplacers,  src.m_meshReplacers,  changes.dirtyMeshHashes,  changes.fullMeshRebuild);
         staleAndReplace(m_lightReplacers, src.m_lightReplacers, changes.dirtyLightHashes, changes.fullLightRebuild);
+
+        if (src.m_worldAnchoredInstancers) {
+          retiredInstancers = std::move(m_worldAnchoredInstancers);
+          m_worldAnchoredInstancers = std::move(src.m_worldAnchoredInstancers);
+          if (retiredInstancers) {
+            for (const auto& group : *retiredInstancers) {
+              group.bucket->stale.store(true, std::memory_order_release);
+            }
+          }
+          changes.worldAnchoredInstancersChanged |= !m_worldAnchoredInstancers->empty() ||
+            (retiredInstancers && !retiredInstancers->empty());
+        }
 
         if (changes.fullMatRebuild) {
           for (const auto& [hash, _] : m_materials) {
@@ -468,6 +502,7 @@ namespace dxvk {
       std::lock_guard<sync::Spinlock> lock(m_spinlock);
       m_meshReplacers.clear();
       m_lightReplacers.clear();
+      m_worldAnchoredInstancers.reset();
       m_materials.clear();
       m_geometries.clear();
       m_graphTopologies.clear();
@@ -506,6 +541,7 @@ namespace dxvk {
     // Replacements ready to be fed to the renderer
     fast_unordered_cache<std::shared_ptr<ReplacementBucket>> m_meshReplacers;
     fast_unordered_cache<std::shared_ptr<ReplacementBucket>> m_lightReplacers;
+    std::shared_ptr<const WorldAnchoredInstancerGroups> m_worldAnchoredInstancers;
 
     // Per-prim cached objects: geometry, materials, and graph topologies.
     // Handed out by shared_ptr so consumers keep them alive past a hot-reload swap.
@@ -527,6 +563,7 @@ namespace dxvk {
     const AssetResolver& assetResolver() const { return m_assetResolver; }
 
     std::shared_ptr<const ReplacementBucket> getReplacementsForMesh(XXH64_hash_t hash);
+    std::vector<std::shared_ptr<const WorldAnchoredInstancerGroups>> getWorldAnchoredInstancers() const;
     std::shared_ptr<const ReplacementBucket> getReplacementsForLight(XXH64_hash_t hash);
     std::shared_ptr<MaterialData> getReplacementMaterial(XXH64_hash_t hash);
 

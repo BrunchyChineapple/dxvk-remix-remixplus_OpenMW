@@ -65,6 +65,7 @@ namespace dxvk {
     RtLight toRtLight() const;
 
     void merge(const frontend::FixedFunctionLight& light);
+    void merge(const RtSphereLight& light);
 
     static bool isSupportedUsdLight(const pxr::UsdPrim& lightPrim);
 

@@ -22,6 +22,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <vector>
 #include <unordered_map>
 #include "../util/rc/util_rc_ptr.h"
@@ -179,6 +180,11 @@ private:
   // lights provided from the application.
   std::optional<RtLight> m_fallbackLight{};
   std::unordered_map<remixapi_LightHandle, RtLight> m_externalLights;
+  struct ExternalLightReplacement {
+    std::shared_ptr<const ReplacementBucket> bucket;
+    std::vector<RtLight> lights;
+  };
+  std::unordered_map<remixapi_LightHandle, ExternalLightReplacement> m_externalLightReplacements;
   std::unordered_map<remixapi_LightHandle, DomeLight> m_externalDomeLights;
   std::unordered_set<remixapi_LightHandle> m_externalActiveLightList;
   remixapi_LightHandle m_externalActiveDomeLight = nullptr;
@@ -225,6 +231,7 @@ private:
   std::unique_lock<std::mutex> m_lightDebugUILock = std::unique_lock<std::mutex>(m_lightUIMutex, std::defer_lock);
 
   bool getActiveDomeLight(DomeLight& lightOut);
+  void appendExternalLights();
 
   void garbageCollectionInternal();
 

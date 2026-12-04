@@ -189,6 +189,7 @@ namespace {
   struct PendingMeshCreate {
     remixapi_MeshHandle handle;
     uint64_t hash;
+    VkFrontFace frontFace = VK_FRONT_FACE_CLOCKWISE;
     std::vector<OwnedSurface> surfaces;
   };
   std::vector<PendingLightCreate> s_pendingLightCreates;
@@ -1374,6 +1375,27 @@ namespace {
     }
   }
 
+  static VkFrontFace resolveExternalMeshFrontFace(const remixapi_MeshInfo* info) {
+    const auto* winding = pnext::find<remixapi_MeshInfoWindingEXT>(info);
+    if (winding == nullptr) {
+      // Older clients used 30 for winding. That value denotes spec/gloss in material chains.
+      // Accept the old layout only on the mesh chain, where spec/gloss is invalid.
+      constexpr auto legacyMeshWindingType = static_cast<remixapi_StructType>(30);
+      struct Header { remixapi_StructType sType; void* pNext; };
+      for (auto* extension = static_cast<const Header*>(info->pNext);
+           extension != nullptr && extension->sType != REMIXAPI_STRUCT_TYPE_NONE;
+           extension = static_cast<const Header*>(extension->pNext)) {
+        if (extension->sType == legacyMeshWindingType) {
+          winding = reinterpret_cast<const remixapi_MeshInfoWindingEXT*>(extension);
+          break;
+        }
+      }
+    }
+    return winding != nullptr && winding->counterClockwise
+      ? VK_FRONT_FACE_COUNTER_CLOCKWISE
+      : VK_FRONT_FACE_CLOCKWISE;
+  }
+
   remixapi_ErrorCode REMIXAPI_CALL remixapi_CreateMesh(
     const remixapi_MeshInfo* info,
     remixapi_MeshHandle* out_handle) {
@@ -1399,6 +1421,7 @@ namespace {
     // handle, the external-draw identity hash, and the spatial-map hash --
     // stable is what preserves the instance's previous-frame correspondence.
     const bool refreshGeometry = pnext::find<remixapi_MeshInfoRefreshGeometryEXT>(info) != nullptr;
+    const VkFrontFace frontFace = resolveExternalMeshFrontFace(info);
 
     // A re-create of a live handle without the refresh extension is dropped by
     // AssetReplacer::registerExternalMesh; drop it here, before the buffers and copies.
@@ -1520,7 +1543,7 @@ namespace {
         dst.externalMaterial = src.material;
         dst.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         dst.cullMode = VK_CULL_MODE_NONE; // this will be overwritten by the instance info at draw time
-        dst.frontFace = VK_FRONT_FACE_CLOCKWISE;
+        dst.frontFace = frontFace;
         dst.vertexCount = src.vertices_count; assert(src.vertices_count < std::numeric_limits<uint32_t>::max());
         dst.positionBuffer = dxvk::RasterBuffer { vertexSlice, offsetof(remixapi_HardcodedVertex, position), sizeof(remixapi_HardcodedVertex), VK_FORMAT_R32G32B32_SFLOAT };
         dst.normalBuffer = dxvk::RasterBuffer { vertexSlice, offsetof(remixapi_HardcodedVertex, normal), sizeof(remixapi_HardcodedVertex), VK_FORMAT_R32G32B32_SFLOAT };
@@ -1580,7 +1603,7 @@ namespace {
   // buffers, memcpys owned vertex/index/skinning data, and fills a vector of
   // dxvk::RasterGeometry ready for registerExternalMesh().
   std::vector<dxvk::RasterGeometry> buildExternalMeshSurfacesFromOwned(
-      dxvk::DxvkContext* ctx, const std::vector<OwnedSurface>& surfaces) {
+      dxvk::DxvkContext* ctx, const std::vector<OwnedSurface>& surfaces, VkFrontFace frontFace) {
     auto allocatedSurfaces = std::vector<dxvk::RasterGeometry> {};
     allocatedSurfaces.reserve(surfaces.size());
     auto stagedBuffers = std::vector<StagedMeshBuffer> {};
@@ -1672,7 +1695,7 @@ namespace {
       dst.externalMaterial = src.material;
       dst.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
       dst.cullMode = VK_CULL_MODE_NONE; // this will be overwritten by the instance info at draw time
-      dst.frontFace = VK_FRONT_FACE_CLOCKWISE;
+      dst.frontFace = frontFace;
       dst.vertexCount = static_cast<uint32_t>(src.vertices.size());
       assert(src.vertices.size() < std::numeric_limits<uint32_t>::max());
       dst.positionBuffer = dxvk::RasterBuffer { vertexSlice, offsetof(remixapi_HardcodedVertex, position), sizeof(remixapi_HardcodedVertex), VK_FORMAT_R32G32B32_SFLOAT };
@@ -1707,7 +1730,7 @@ namespace {
     }
     dxvk::SceneManager& sceneManager = ctx->getCommonObjects()->getSceneManager();
     for (auto& mesh : meshCreates) {
-      auto allocatedSurfaces = buildExternalMeshSurfacesFromOwned(ctx, mesh.surfaces);
+      auto allocatedSurfaces = buildExternalMeshSurfacesFromOwned(ctx, mesh.surfaces, mesh.frontFace);
       if (!sceneManager.getAssetReplacer()->registerExternalMesh(mesh.handle, std::move(allocatedSurfaces))) {
         sceneManager.sceneInput().add(dxvk::SceneInput::LiveMesh);
       }
@@ -1774,6 +1797,7 @@ namespace {
     PendingMeshCreate pending;
     pending.handle = handle;
     pending.hash = info->hash;
+    pending.frontFace = resolveExternalMeshFrontFace(info);
     pending.surfaces.reserve(info->surfaces_count);
     uint32_t usedBones = 0;
     bool blendIndexFixed = false;

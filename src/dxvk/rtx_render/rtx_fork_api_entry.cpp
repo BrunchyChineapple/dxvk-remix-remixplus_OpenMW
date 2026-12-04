@@ -317,6 +317,10 @@ namespace fork_hooks {
       case REMIXAPI_FORMAT_B8G8R8A8_SRGB:  vkFormat = VK_FORMAT_B8G8R8A8_SRGB;        break;
       case REMIXAPI_FORMAT_BC1_RGB_UNORM:  vkFormat = VK_FORMAT_BC1_RGB_UNORM_BLOCK;   break;
       case REMIXAPI_FORMAT_BC1_RGB_SRGB:   vkFormat = VK_FORMAT_BC1_RGB_SRGB_BLOCK;    break;
+      case REMIXAPI_FORMAT_BC1_RGBA_UNORM: vkFormat = VK_FORMAT_BC1_RGBA_UNORM_BLOCK;  break;
+      case REMIXAPI_FORMAT_BC1_RGBA_SRGB:  vkFormat = VK_FORMAT_BC1_RGBA_SRGB_BLOCK;   break;
+      case REMIXAPI_FORMAT_BC2_UNORM:      vkFormat = VK_FORMAT_BC2_UNORM_BLOCK;       break;
+      case REMIXAPI_FORMAT_BC2_SRGB:       vkFormat = VK_FORMAT_BC2_SRGB_BLOCK;        break;
       case REMIXAPI_FORMAT_BC3_UNORM:      vkFormat = VK_FORMAT_BC3_UNORM_BLOCK;       break;
       case REMIXAPI_FORMAT_BC3_SRGB:       vkFormat = VK_FORMAT_BC3_SRGB_BLOCK;        break;
       case REMIXAPI_FORMAT_BC5_UNORM:      vkFormat = VK_FORMAT_BC5_UNORM_BLOCK;       break;

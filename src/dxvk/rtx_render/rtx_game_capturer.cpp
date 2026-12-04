@@ -160,7 +160,7 @@ namespace dxvk {
     if (m_bTriggerCapture) {
       m_bTriggerCapture = false;
       if(isIdle()) {
-        if (RtxOptions::getEnableAnyReplacements()) {
+        if (RtxOptions::getEnableAnyReplacements() && env::getEnvVar("RTX_CAPTURE_RENDERED_SCENE") != "1") {
           Logger::warn("[GameCapturer] Cannot begin capture while replacement assets are enabled.");
         } else if (m_state.has<State::Capturing>()) {
           Logger::warn("[GameCapturer] Cannot begin new capture, one currently in progress.");
@@ -340,11 +340,11 @@ namespace dxvk {
       }
     };
 
-    for (auto&& pair : m_sceneManager.getLightManager().getLightTable()) {
-      captureLight(pair.second);
-    }
-    for (auto&& pair : m_sceneManager.getLightManager().getExternallyTrackedLightTable()) {
-      captureLight(pair.second);
+    // Include the native API lights submitted for this frame. The active handle list has already been cleared.
+    for (const RtLight* light : m_sceneManager.getLightManager().getLinearizedLights()) {
+      if (light != nullptr && light->getColorAndIntensity().w > 0) {
+        captureLight(*light);
+      }
     }
   }
 

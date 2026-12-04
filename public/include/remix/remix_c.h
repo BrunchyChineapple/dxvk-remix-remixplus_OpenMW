@@ -152,6 +152,7 @@ extern "C" {
     REMIXAPI_STRUCT_TYPE_ASSET_KEY_EXT                        = 0x4E560002,
     REMIXAPI_STRUCT_TYPE_EXTERNAL_FRAME_EXT                   = 0x4E560003,
     REMIXAPI_STRUCT_TYPE_COLOR_GRADE_EXT                      = 0x4E560004,
+    REMIXAPI_STRUCT_TYPE_MESH_INFO_WINDING_EXT                = 0x4E560005,
     // NOTE: if adding a new struct, register it in 'rtx_remix_specialization.inl'
     //       and only extend this enum by appending, never adjust the order of these 
     //       as that will break backwards compatibility.
@@ -443,6 +444,13 @@ extern "C" {
     const remixapi_MeshInfoSurfaceTriangles* surfaces_values;
     uint32_t                                 surfaces_count;
   } remixapi_MeshInfo;
+
+  // Declares triangle winding. The default for meshes without this extension is clockwise.
+  typedef struct remixapi_MeshInfoWindingEXT {
+    remixapi_StructType sType;
+    void* pNext;
+    remixapi_Bool counterClockwise;
+  } remixapi_MeshInfoWindingEXT;
 
   // Link into remixapi_MeshInfo::pNext to REPLACE the geometry of a mesh that
   // is already registered under the same hash, instead of the default behavior
@@ -1025,8 +1033,13 @@ extern "C" {
     REMIXAPI_FORMAT_B8G8R8A8_SRGB = 50,    // VK_FORMAT_B8G8R8A8_SRGB
     REMIXAPI_FORMAT_BC1_RGB_UNORM = 131,   // VK_FORMAT_BC1_RGB_UNORM_BLOCK
     REMIXAPI_FORMAT_BC1_RGB_SRGB = 132,    // VK_FORMAT_BC1_RGB_SRGB_BLOCK
-    REMIXAPI_FORMAT_BC3_UNORM = 135,       // VK_FORMAT_BC3_UNORM_BLOCK
-    REMIXAPI_FORMAT_BC3_SRGB = 136,        // VK_FORMAT_BC3_SRGB_BLOCK
+    REMIXAPI_FORMAT_BC1_RGBA_UNORM = 133,  // VK_FORMAT_BC1_RGBA_UNORM_BLOCK
+    REMIXAPI_FORMAT_BC1_RGBA_SRGB = 134,   // VK_FORMAT_BC1_RGBA_SRGB_BLOCK
+    // BC2 and BC3 keep their original API values, which differ from the Vulkan values.
+    REMIXAPI_FORMAT_BC3_UNORM = 135,
+    REMIXAPI_FORMAT_BC3_SRGB = 136,
+    REMIXAPI_FORMAT_BC2_UNORM = 137,
+    REMIXAPI_FORMAT_BC2_SRGB = 138,
     REMIXAPI_FORMAT_BC5_UNORM = 139,       // VK_FORMAT_BC5_UNORM_BLOCK (normal maps)
     REMIXAPI_FORMAT_BC7_UNORM = 145,       // VK_FORMAT_BC7_UNORM_BLOCK
     REMIXAPI_FORMAT_BC7_SRGB = 146,        // VK_FORMAT_BC7_SRGB_BLOCK

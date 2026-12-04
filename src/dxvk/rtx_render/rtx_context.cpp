@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cassert>
 #include <array>
+#include <sstream>
 
 #include "dxvk_device.h"
 #include "dxvk_cs.h"
@@ -1063,10 +1064,13 @@ namespace dxvk {
   }
 
   void RtxContext::commitExternalGeometryToRT(std::unique_ptr<ExternalDrawState> state) {
+    getSceneManager().trackExternalScatterAnchor(reinterpret_cast<XXH64_hash_t>(state->mesh),
+      state->categories.test(InstanceCategories::Terrain));
     // The scene's transient lane takes the draw, or declines it (unchanged state).
     TransientLane& transient = getSceneManager().retainedScene().transient();
+    static const bool compareExternalDrawPaths = env::getEnvVar("DXVK_OPENMW_REPLACEMENT_PROBE") == "external";
     if (!m_perfWindow.started && !m_perfCpuActive) {
-      if (!transient.draw(this, *state)) {
+      if (compareExternalDrawPaths || !transient.draw(this, *state)) {
         getSceneManager().submitExternalDraw(this, std::move(state));
       }
       return;
@@ -1074,7 +1078,7 @@ namespace dxvk {
     const auto start = std::chrono::steady_clock::now();
     SceneManager& sceneManager = getSceneManager();
     sceneManager.m_timeApiDraws = m_perfCpuActive;
-    if (!transient.draw(this, *state)) {
+    if (compareExternalDrawPaths || !transient.draw(this, *state)) {
       sceneManager.submitExternalDraw(this, std::move(state));
     }
     sceneManager.m_timeApiDraws = false;
@@ -2937,6 +2941,20 @@ namespace dxvk {
     DebugView& debugView = m_common->metaDebugView();
     SceneManager& sceneManager = m_common->getSceneManager();
     const uint32_t frameIdx = m_device->getCurrentFrameId();
+
+    static const std::string probePixels = env::getEnvVar("DXVK_OPENMW_REPLACEMENT_PIXELS");
+    static uint32_t probeReadyFrames = 0;
+    if (!probePixels.empty() && probeReadyFrames < 8 && sceneManager.getInstanceTable().size() >= 500 && ++probeReadyFrames == 8) {
+      std::istringstream pixels(probePixels);
+      Vector2i pixel;
+      while (pixels >> pixel.x >> pixel.y) {
+        debugView.ObjectPicking.request(pixel, pixel + Vector2i(2, 2),
+          [pixel](std::vector<ObjectPickingValue>&& values, std::optional<XXH64_hash_t> textureHash) {
+            Logger::status(str::format("[OpenMW probe] pixel ", pixel,
+              " object=", values.empty() ? 0 : values.front(), " texture=", std::hex, textureHash.value_or(0)));
+          });
+      }
+    }
 
 
     auto enoughTimeHasPassedToDestroy = [&]() {

@@ -60,6 +60,17 @@ std::shared_ptr<const ReplacementBucket> AssetReplacer::getReplacementsForMesh(X
   return nullptr;
 }
 
+std::vector<std::shared_ptr<const WorldAnchoredInstancerGroups>> AssetReplacer::getWorldAnchoredInstancers() const {
+  std::vector<std::shared_ptr<const WorldAnchoredInstancerGroups>> result;
+  for (const auto& mod : m_modManager.mods()) {
+    auto groups = mod->replacements().worldAnchoredInstancers();
+    if (groups && !groups->empty()) {
+      result.push_back(std::move(groups));
+    }
+  }
+  return result;
+}
+
 std::shared_ptr<const ReplacementBucket> AssetReplacer::getReplacementsForLight(XXH64_hash_t hash) {
   if (!RtxOptions::getEnableReplacementLights())
     return nullptr;

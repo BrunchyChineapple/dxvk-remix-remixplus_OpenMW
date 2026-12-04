@@ -4,6 +4,7 @@
 #include "rtx_numos.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -131,7 +132,19 @@ namespace dxvk {
     assets.milkyWay = milkyWay.data();         assets.milkyWaySize = milkyWay.size();
     assets.starlightLow = starlightLow.data(); assets.starlightLowSize = starlightLow.size();
     assets.moon = moon.data();                 assets.moonSize = moon.size();
-    m_impl->renderer.setNightSkyAssets(assets);
+    std::array<std::vector<uint8_t>, numos::kMaxMoons> gameMoons;
+    size_t gameMoonCount = 0;
+    for (size_t i = 0; i < gameMoons.size(); ++i) {
+      gameMoons[i] = readFile(str::format("rtx-remix/nightsky/moon_game", i, ".bin"));
+      if (!gameMoons[i].empty()) {
+        assets.gameMoons[i] = gameMoons[i].data();
+        assets.gameMoonSizes[i] = gameMoons[i].size();
+        ++gameMoonCount;
+      }
+    }
+    if (m_impl->renderer.setNightSkyAssets(assets) && gameMoonCount > 0) {
+      Logger::info(str::format("[NUMOS] Loaded ", gameMoonCount, " game moon surface maps from rtx-remix/nightsky"));
+    }
   }
 
   void RtxNumos::gatherLocalLights(RtxContext& ctx) {

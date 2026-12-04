@@ -832,6 +832,9 @@ namespace dxvk {
     AssetChanges changes;
     const bool changedSync = m_pReplacer->checkForChanges(ctx);
     const bool appliedRebuild = m_pReplacer->applyPendingRebuilds(ctx, changes);
+    if (changedSync || changes.worldAnchoredInstancersChanged) {
+      m_worldAnchoredInstancers = m_pReplacer->getWorldAnchoredInstancers();
+    }
     // An API host keeps its scene (textures, geometry, BLASes, OMMs) on a mod reload. Replacement instances are
     // rebuilt and the scene's direct instances follow the asset epoch.
     const bool keepSceneOnModChange = changedSync && m_pReplacer->hasExternalMeshes();
@@ -901,6 +904,7 @@ namespace dxvk {
     
     // Clear mesh hashes before the next frame.  These are used by components, so must clear after graphManager updates.
     clearFrameMeshHashes();
+    m_scatterTerrainDrawn = false;
 
     // Hash usage is recorded next frame only if a hash checker component read it recently (the graph update ran
     // before this point).
@@ -1413,15 +1417,24 @@ namespace dxvk {
       std::optional<SceneDraw> newDrawCallState = SceneManager::buildReplacementMeshDrawCallState(
           *input, replacement, replacementInstance, i, m_device->getCurrentFrameId());
       if (newDrawCallState.has_value()) {
-        // Note: Material Data replaced if a replacement is specified in the Mesh Replacement.
-        // Only meaningful when geometry is replaced (eMesh); the includeOriginal branch keeps the
-        // game's original material data.
+        // Resolve each replacement against the same source material, including partial USD overrides.
+        const MaterialData* primMaterial = &renderMaterialData;
+        MaterialData mergedMaterial;
         if (!replacement.includeOriginal && replacement.type == AssetReplacement::eMesh && replacement.materialData != nullptr) {
-          renderMaterialData = *replacement.materialData;
+          primMaterial = replacement.materialData.get();
+          if (primMaterial->getType() == renderMaterialData.getType()) {
+            mergedMaterial = *primMaterial;
+            if (primMaterial->getType() == MaterialDataType::Opaque) {
+              mergedMaterial.getOpaqueMaterialData().merge(renderMaterialData.getOpaqueMaterialData());
+            } else if (primMaterial->getType() == MaterialDataType::Translucent) {
+              mergedMaterial.getTranslucentMaterialData().merge(renderMaterialData.getTranslucentMaterialData());
+            }
+            primMaterial = &mergedMaterial;
+          }
         }
 
         const RtxParticleSystemDesc* pParticleSystemDesc = replacement.particleSystem.has_value() ? &replacement.particleSystem.value() : nullptr;
-        instance = processDrawCallState(ctx, *newDrawCallState, renderMaterialData, *replacementInstance, getExistingInstance(i), pParticleSystemDesc);
+        instance = processDrawCallState(ctx, *newDrawCallState, *primMaterial, *replacementInstance, getExistingInstance(i), pParticleSystemDesc);
       }
 
       if (instance != nullptr) {
@@ -1486,6 +1499,11 @@ namespace dxvk {
           } else {
             RtLight* newLight = m_lightManager.createExternallyTrackedLight(localLight);
             newLight->getPrimInstanceOwner().setReplacementInstance(replacementInstance, i, newLight, PrimInstance::Type::Light);
+            static const bool traceReplacements = env::getEnvVar("DXVK_OPENMW_REPLACEMENT_PROBE") == "external";
+            if (traceReplacements) {
+              Logger::status(str::format("[OpenMW probe] USD light ", replacement.primPath,
+                " position=", localLight.getPosition(), " radiance=", localLight.getRadiance()));
+            }
           }
         }
       }
@@ -2879,6 +2897,96 @@ namespace dxvk {
     }
   }
 
+  void SceneManager::submitWorldAnchoredInstancers(Rc<DxvkContext> ctx) {
+    if (m_worldAnchoredInstancers.empty()) {
+      return;
+    }
+
+    const uint32_t frameId = m_device->getCurrentFrameId();
+    const RtCamera& camera = getCamera();
+    const bool drawReplacementsEnabled = RtxOptions::getEnableReplacementMeshes() && camera.isValid(frameId);
+    const auto cameraPos = camera.getPosition();
+    // ScatterBrush encodes the exterior grid in 8,192-unit tiles. Some hosts
+    // generate terrain meshes, so the captured anchor hash cannot match them.
+    constexpr float kExteriorCellSize = 8192.0f;
+    const int32_t cellX = static_cast<int32_t>(std::floor(cameraPos.x / kExteriorCellSize));
+    const int32_t cellY = static_cast<int32_t>(std::floor(cameraPos.y / kExteriorCellSize));
+
+    SceneDraw worldDraw;
+    auto& transforms = worldDraw.modifyTransformData();
+    transforms.worldToView = camera.getWorldToViewf();
+    transforms.viewToProjection = camera.getViewToProjectionf();
+    transforms.objectToView = transforms.worldToView;
+    auto baseMaterial = MaterialData(LegacyMaterialData::createDefault());
+    const bool canPreserve = RtxOptions::enablePreservePath() && !RtxOptionManager::isDrawcallTranslationInvalid() &&
+      m_device->getCommon()->getTextureManager().getTextureCacheGeneration() == m_textureCacheGenerationValidForPreserve;
+
+    constexpr uint32_t kBuildsPerFrame = 32;
+    uint32_t built = 0;
+    uint32_t submitted = 0;
+    uint32_t deferred = 0;
+    for (const auto& groups : m_worldAnchoredInstancers) {
+      for (const auto& group : *groups) {
+        const bool terrainInScope = m_scatterTerrainDrawn && group.cell &&
+          std::abs(int64_t(group.cell->first) - cellX) <= 1 && std::abs(int64_t(group.cell->second) - cellY) <= 1;
+        const bool inScope = drawReplacementsEnabled && (isMeshHashUsedThisFrame(group.anchorMeshHash) || terrainInScope);
+        auto* instance = m_drawCallTracker.findReplacementInstanceByIdentity(group.identityHash);
+        if (!inScope) {
+          if (instance != nullptr) {
+            // Keep the BLAS allocations across cell changes while removing the placements from the TLAS.
+            for (const auto& prim : instance->prims) {
+              if (auto* mesh = prim.getInstance()) {
+                m_instanceManager.setInstanceHiddenExternally(*mesh, true);
+              }
+            }
+            if (std::any_of(instance->prims.begin(), instance->prims.end(),
+                [](const PrimInstance& prim) { return prim.getLight() || prim.getGraph(); })) {
+              instance->clear();
+            }
+            instance->frameLastSeen = frameId;
+          }
+          continue;
+        }
+
+        const bool wired = instance != nullptr && instance->root.getUntyped() != nullptr &&
+          instance->activeReplacements == group.bucket;
+        if (!wired && built >= kBuildsPerFrame) {
+          ++deferred;
+          continue;
+        }
+
+        const ReplacementInstance::LookupKey key {group.identityHash, group.identityHash, kEmptyHash, kEmptyHash,
+          Vector3 {0.0f, 0.0f, 0.0f}, transforms.objectToWorld};
+        instance = m_drawCallTracker.findOrCreateReplacementInstance(key);
+        if (wired && canPreserve && instance->dirtyFlags.isClear()) {
+          for (const auto& prim : instance->prims) {
+            if (auto* mesh = prim.getInstance()) {
+              m_instanceManager.setInstanceHiddenExternally(*mesh, mesh->hiddenByAlphaToggles());
+            }
+          }
+          preserveReplacementInstance(ctx, worldDraw, group.bucket, instance);
+        } else {
+          if (!wired) {
+            instance->clear();
+            ++built;
+          }
+          instance->dirtyFlags.clr(ReplacementInstance::kDynamicFeatureMask);
+          drawReplacements(ctx, &worldDraw, group.bucket, baseMaterial, instance);
+        }
+        instance->frameLastSeen = frameId;
+        ++submitted;
+      }
+    }
+
+    if ((submitted != m_lastScatterSubmitted || deferred != m_lastScatterDeferred) &&
+        (deferred == 0 || m_lastScatterDeferred == 0)) {
+      Logger::status(str::format("[RTX Scatter] world-anchored submit: ", submitted,
+        " groups drawn, ", deferred, " build deferred; exterior terrain=", m_scatterTerrainDrawn));
+    }
+    m_lastScatterSubmitted = submitted;
+    m_lastScatterDeferred = deferred;
+  }
+
   void SceneManager::prepareSceneData(Rc<RtxContext> ctx, DxvkBarrierSet& execBarriers) {
     ScopedGpuProfileZone(ctx, "Build Scene");
     // [Perf] CPU breakdown of this function (see takeScenePrepPhases).
@@ -2899,6 +3007,8 @@ namespace dxvk {
       printAllRtInstances();
     }
   #endif
+
+    submitWorldAnchoredInstancers(ctx);
 
     // Needs to happen before garbageCollection to avoid destroying dynamic lights
     {
@@ -4200,11 +4310,11 @@ namespace dxvk {
     const MaterialData* material = resolveExternalDrawMaterial(state, submeshes[index]);
     keepAlive = nullptr;
     if (material != nullptr) {
+      // The texture tags and picking IDs are authored against the game's source texture.
+      fork_hooks::externalDrawTextureCategories(material, state.drawCall, textureHash);
       keepAlive = fork_hooks::externalDrawMaterialReplacement(*m_pReplacer, material);
 
       state.drawCall.modifyMaterialData().setHashOverride(material->getHash());
-
-      fork_hooks::externalDrawTextureCategories(material, state.drawCall, textureHash);
     }
 
     fork_hooks::externalDrawObjectPicking(*m_device, state.drawCall, textureHash, *this);
@@ -4274,6 +4384,32 @@ namespace dxvk {
     // A frontend-resolved description has no mesh replacement here: the frontend resolved it, and its `mesh` only keys
     // geometry sharing.
     auto pReplacements = state.frontendResolved ? nullptr : fork_hooks::externalDrawMeshReplacement(*m_pReplacer, meshHash);
+    static const bool inspectOpenMWReplacements = !env::getEnvVar("DXVK_OPENMW_REPLACEMENT_PROBE").empty();
+    if (inspectOpenMWReplacements) {
+      static thread_local std::unordered_set<XXH64_hash_t> seenMeshes;
+      const auto objectId = state.drawCall.drawCallID;
+      const auto drawKey = XXH64(&objectId, sizeof(objectId), meshHash);
+      if (seenMeshes.size() < 4096 && seenMeshes.insert(drawKey).second) {
+        const auto* material = resolveExternalDrawMaterial(state, submeshes[0]);
+        const auto textureHash = material && material->getType() == MaterialDataType::Opaque
+          ? material->getOpaqueMaterialData().getAlbedoOpacityTexture().getImageHash() : 0;
+        Logger::status(str::format("[OpenMW probe] mesh ", std::hex, meshHash, " texture ", textureHash, std::dec,
+          " object=", objectId, " vertices=", submeshes[0].vertexCount,
+          " frontendResolved=", state.frontendResolved,
+          " replacementMeshesEnabled=", RtxOptions::getEnableReplacementMeshes(),
+          " replacementPrims=", pReplacements ? pReplacements->replacements.size() : 0));
+      }
+    }
+
+    static const bool legacyDisplayHost = env::getEnvVar("DXVK_REMIX_LEGACY_DISPLAY_API") == "1";
+    const bool legacyDirectDraw = legacyDisplayHost && state.drawCall.getTransformData().instancesToObject == nullptr;
+    if (legacyDirectDraw && pReplacements == nullptr && replacementInstance->activeReplacements != nullptr &&
+        std::none_of(replacementInstance->activeReplacements->replacements.begin(),
+          replacementInstance->activeReplacements->replacements.end(),
+          [](const AssetReplacement& prim) { return prim.instancesToObject != nullptr; })) {
+      // Retire the old meshes and attached lights when a reload or setting removes the bucket.
+      replacementInstance->clear();
+    }
 
     // An external draw that has not drifted since its last full submission reuses the instances it produced
     // instead of re-deriving their draw state, as submitDrawState does for D3D9 draws.
@@ -4336,10 +4472,14 @@ namespace dxvk {
     reportExternalPreserveOutcome(false);
 
     if (pReplacements) {
-      // Copy the SceneDraw so we don't mutate the caller's state. Point geometryData
-      // at submeshes[0] as the replacement geometry template, clear externalMaterial so
-      // the USD replacement material takes precedence, and use a neutral default material
-      // since the replacement will provide its own.
+      const bool trackLegacyReplacement = legacyDirectDraw &&
+        std::none_of(pReplacements->replacements.begin(), pReplacements->replacements.end(),
+          [](const AssetReplacement& prim) { return prim.instancesToObject != nullptr; });
+      if (trackLegacyReplacement && replacementInstance->activeReplacements != pReplacements) {
+        replacementInstance->clear();
+      }
+      // Use the first submesh as the geometry template. Clear externalMaterial so the
+      // replacement's material takes precedence over the source submesh's override.
       SceneDraw replacementDrawCall = state.drawCall;
       RasterGeometry& replacementGeometry = replacementDrawCall.modifyGeometryData();
       replacementGeometry = submeshes[0];
@@ -4359,9 +4499,10 @@ namespace dxvk {
       // drawReplacements does not mark the replacement instance seen, so a second
       // replaced draw of the same mesh this frame could take it over through the tracker's nearest-neighbour match
       // (two retained instances fighting over one, both invisible), and the unseen-instance GC recreates it every
-      // few frames. Marked seen here for retained draws (in their own spatial map, see above). For per-frame draws,
-      // the instance is not marked: marking a GPU-instanced one seen piles up point-instancer batches.
-      if (retainedOwnMap) {
+      // few frames. The legacy host submits its non-instanced meshes every frame, including the
+      // parents of authored lights. Keeping those replacements alive lets their BLAS finish building.
+      // Leave point-instancer batches on their existing lifetime path.
+      if (retainedOwnMap || trackLegacyReplacement) {
         replacementInstance->frameLastSeen = m_device->getCurrentFrameId();
       }
       return;
@@ -4528,13 +4669,21 @@ namespace dxvk {
   }
 
   void SceneManager::trackMeshHash(XXH64_hash_t meshHash) {
-    if (!s_hashUsageTrackingWanted.load(std::memory_order_relaxed)) {
+    if (m_worldAnchoredInstancers.empty() && !s_hashUsageTrackingWanted.load(std::memory_order_relaxed)) {
       perf::countD3D9(perf::D3D9Ctr::HashUsageSkipped);
       return;
     }
     if (meshHash != kEmptyHash) {
       m_currentFrameMeshHashes[meshHash]++;
     }
+  }
+
+  void SceneManager::trackExternalScatterAnchor(XXH64_hash_t meshHash, bool terrain) {
+    if (m_worldAnchoredInstancers.empty()) {
+      return;
+    }
+    trackMeshHash(meshHash);
+    m_scatterTerrainDrawn |= terrain;
   }
 
   bool SceneManager::isMeshHashUsedThisFrame(XXH64_hash_t meshHash) const {
