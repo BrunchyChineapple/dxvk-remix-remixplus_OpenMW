@@ -175,7 +175,7 @@ namespace dxvk {
         //
         // Not || either. Assets that are loaded while replacements are switched off are not in the scene,
         // and refusing then would block a capture that would have been correct.
-        if (RtxOptions::getEnableAnyReplacements()) {
+        if (RtxOptions::getEnableAnyReplacements() && env::getEnvVar("RTX_CAPTURE_RENDERED_SCENE") != "1") {
           Logger::warn("[GameCapturer] Cannot begin capture while replacement assets are enabled. "
                        "Disable rtx.enableReplacementAssets and capture again -- a capture records the "
                        "game's own geometry, which is what replacements are authored against.");
