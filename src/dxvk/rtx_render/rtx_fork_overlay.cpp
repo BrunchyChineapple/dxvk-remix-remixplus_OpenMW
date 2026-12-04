@@ -112,7 +112,7 @@ namespace fork_hooks {
   // remixapi_DrawScreenOverlayD3D11, bottom-first. Runs after tone mapping and before screenshot capture.
   // The CPU overlay image is recreated when its size or format changes. The GPU layers were copied into
   // their slot images when they were set, and persist until the host replaces or clears them.
-  void dispatchScreenOverlay(RtxContext& ctx, Resources::RaytracingOutput& rtOutput) {
+  void dispatchScreenOverlay(RtxContext& ctx, const Rc<DxvkImageView>& outputView) {
     if (!ctx.m_pendingScreenOverlay.has_value() && ctx.m_gpuScreenOverlayCount == 0
      && ctx.m_sharedScreenOverlay == nullptr) {
       return;
@@ -182,8 +182,7 @@ namespace fork_hooks {
     // Dispatch overlay blend compute shader, once per layer.
     ctx.setPushConstantBank(DxvkPushConstantBank::RTX);
 
-    auto& finalOutput         = rtOutput.m_finalOutput.resource(Resources::AccessType::ReadWrite);
-    const VkExtent3D outputSize = finalOutput.image->info().extent;
+    const VkExtent3D outputSize = outputView->image()->info().extent;
     const VkExtent3D workgroups = util::computeBlockCount(
       outputSize, VkExtent3D { SCREEN_OVERLAY_TILE_SIZE, SCREEN_OVERLAY_TILE_SIZE, 1 });
     const Rc<DxvkSampler> sampler = ctx.getResourceManager().getSampler(
@@ -201,7 +200,7 @@ namespace fork_hooks {
       pushArgs.alphaCutoff = alphaCutoff;
       ctx.pushConstants(0, sizeof(pushArgs), &pushArgs);
 
-      ctx.bindResourceView(SCREEN_OVERLAY_INPUT_OUTPUT, finalOutput.view, nullptr);
+      ctx.bindResourceView(SCREEN_OVERLAY_INPUT_OUTPUT, outputView, nullptr);
       ctx.bindResourceView(SCREEN_OVERLAY_TEXTURE, view, nullptr);
       ctx.bindResourceSampler(SCREEN_OVERLAY_TEXTURE, sampler);
 

@@ -974,6 +974,31 @@ namespace dxvk {
       m_perfCpuActive = m_perfLog.active();
     }
 
+    if (raytracedThisFrame || m_sharedScreenOverlay == nullptr) {
+      m_screenOverlayOnlyOutput = {};
+    } else if (isCameraValid && getSceneManager().getSurfaceBuffer() == nullptr) {
+      // A native host can submit a screen overlay before it has any world geometry.
+      if (targetImage == nullptr && m_state.om.renderTargets.color[0].view != nullptr) {
+        targetImage = m_state.om.renderTargets.color[0].view->image();
+      }
+      if (targetImage != nullptr) {
+        const VkExtent3D extent = targetImage->info().extent;
+        if (m_screenOverlayOnlyOutput.image == nullptr ||
+            m_screenOverlayOnlyOutput.image->info().extent.width != extent.width ||
+            m_screenOverlayOnlyOutput.image->info().extent.height != extent.height) {
+          Rc<DxvkContext> context = this;
+          m_screenOverlayOnlyOutput = Resources::createImageResource(
+            context, "Screen overlay output", extent, VK_FORMAT_R16G16B16A16_SFLOAT);
+        }
+
+        const VkClearColorValue black = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+        const VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        clearColorImage(m_screenOverlayOnlyOutput.image, black, range);
+        fork_hooks::dispatchScreenOverlay(*this, m_screenOverlayOnlyOutput.view);
+        blitImageHelper(this, m_screenOverlayOnlyOutput.image, targetImage, VK_FILTER_NEAREST);
+      }
+    }
+
     onInjectRtxFrameEnd(raytracedThisFrame);
 
     // The settings sweep changes options here so this frame's option update applies them.
@@ -2791,7 +2816,9 @@ namespace dxvk {
   }
 
   void RtxContext::dispatchScreenOverlay(Resources::RaytracingOutput& rtOutput) {
-    fork_hooks::dispatchScreenOverlay(*this, rtOutput);
+    if (m_pendingScreenOverlay.has_value() || m_gpuScreenOverlayCount != 0 || m_sharedScreenOverlay != nullptr) {
+      fork_hooks::dispatchScreenOverlay(*this, rtOutput.m_finalOutput.resource(Resources::AccessType::ReadWrite).view);
+    }
   }
 
   void RtxContext::dispatchDebugView(Rc<DxvkImage>& srcImage, const Resources::RaytracingOutput& rtOutput, bool captureScreenImage)  {

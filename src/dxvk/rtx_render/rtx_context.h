@@ -62,7 +62,7 @@ namespace dxvk {
       Resources::RaytracingOutput& rtOutput,
       bool performSRGBConversion,
       bool updateAutoExposure);
-    void dispatchScreenOverlay(RtxContext&, Resources::RaytracingOutput&);
+    void dispatchScreenOverlay(RtxContext&, const Rc<DxvkImageView>&);
     bool isFsrUpscalerActive(RtxContext&);
     void dispatchFsrUpscale(RtxContext&, const Resources::RaytracingOutput&);
     void dispatchRcasSharpening(RtxContext&, const Resources::RaytracingOutput&);
@@ -442,6 +442,7 @@ namespace dxvk {
     uint32_t m_gpuScreenOverlayCount = 0;
     Rc<DxvkImageView> m_sharedScreenOverlay;
     float m_sharedScreenOverlayOpacity = 1.0f;
+    Resources::Resource m_screenOverlayOnlyOutput;
 
 #ifdef REMIX_DEVELOPMENT
     void queryAvailableResourceAliasing();
@@ -463,7 +464,7 @@ namespace dxvk {
 #endif
 
     // Grant the hooks access to the private state above. See rtx_fork_hooks.h.
-    friend void fork_hooks::dispatchScreenOverlay(RtxContext&, Resources::RaytracingOutput&);
+    friend void fork_hooks::dispatchScreenOverlay(RtxContext&, const Rc<DxvkImageView>&);
     friend bool fork_hooks::isFsrUpscalerActive(RtxContext&);
     friend void fork_hooks::dispatchFsrUpscale(RtxContext&, const Resources::RaytracingOutput&);
     friend void fork_hooks::dispatchRcasSharpening(RtxContext&, const Resources::RaytracingOutput&);

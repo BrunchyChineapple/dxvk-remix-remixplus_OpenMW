@@ -28,6 +28,15 @@ Entry format:
 - Docs: [RemixApi.md](RemixApi.md)   (only if a public doc covers it)
 ```
 
+## 2026-12-04
+
+### Present shared screen overlays before world geometry
+Native host startup videos and other shared overlays can appear over a freshly cleared backdrop while the scene has no surfaces. The overlay uses the regular composition pass once world rendering begins.
+
+### Keep legacy host updates out of saved settings
+
+The legacy direct-present adapter applies host settings through the session-only derived layer. Weather and lighting updates no longer appear as unsaved user preferences.
+
 ## 2026-12-03
 
 ### Restore mouse input in the Remix overlay on native hosts

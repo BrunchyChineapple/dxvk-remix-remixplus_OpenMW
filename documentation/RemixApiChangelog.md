@@ -5,6 +5,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The legacy direct-present adapter keeps host configuration updates in the derived settings layer for the current session.
+
 ### Added
 
 - An opt-in direct-present adapter for the legacy 384-byte host interface. It translates legacy moon and weather updates for NUMOS and leaves the public 328-byte interface layout unchanged.

@@ -2258,12 +2258,7 @@ namespace {
       }
     }
 
-    if (name == "rtx.atmosphere.sunElevation" || name == "rtx.atmosphere.sunRotation"
-     || name == "rtx.atmosphere.sunIntensity") {
-      return setLegacyHostOption(std::string(name), value);
-    }
-
-    return remixapi_SetConfigVariable(key, value);
+    return setLegacyHostOption(std::string(name), value);
   }
 
   remixapi_ErrorCode REMIXAPI_CALL remixapi_RequestVramCompaction() {
