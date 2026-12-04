@@ -190,6 +190,12 @@ namespace dxvk {
     // The API frontend (src/frontends/api/) implements it.
     void fillDeviceEntries(remixapi_Interface& interf);
 
+    // The legacy host's private tail follows remixapi_Interface in the host's buffer.
+    constexpr size_t kLegacyDisplayEntriesSize = 7 * sizeof(void*);
+    void fillLegacyDisplayEntries(void* output);
+    void setHostInputWindow(RemixApiDevice& host, HWND window);
+    void setSharedScreenOverlay(RemixApiDevice& host, const Rc<DxvkImageView>& view, float opacity);
+
   } // namespace remix_api
 
 } // namespace dxvk

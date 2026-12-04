@@ -27,6 +27,7 @@
 #include <chrono>
 #include <iterator>
 #define WIN32_LEAN_AND_MEAN
+#include <atomic>
 #include <windows.h>
 
 #include "../util/rc/util_rc.h"
@@ -88,6 +89,7 @@ namespace dxvk {
      * see: https://docs.microsoft.com/en-us/previous-versions/windows/desktop/legacy/ms633573(v=vs.85)
      */
     void wndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+    void setHostInputWindow(HWND window) { m_hostInputWindow.store(window, std::memory_order_relaxed); }
 
     /**
      * \brief Render ImGUI
@@ -152,6 +154,7 @@ namespace dxvk {
     Rc<ImGuiCapture>      m_capture;
     ImGuiOptionSearch     m_optionSearch;
     Rc<class GameOverlay>  m_overlayWin;
+    std::atomic<HWND>      m_hostInputWindow { nullptr };
 
     // Note: May be NULL until the font loads, needs to be checked before use.
     ImFont*               m_regularFont = nullptr;

@@ -52,6 +52,7 @@
 #include "../dxvk_util.h"
 
 #include "../../util/util_math.h"
+#include "../../util/util_env.h"
 #include "../../util/util_vector.h"
 #include "../../util/util_string.h"
 #include "../../util/util_sentry.h"
@@ -77,6 +78,7 @@
 #include <cstring>
 #include <cwchar>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -2202,6 +2204,44 @@ namespace {
     return REMIXAPI_ERROR_CODE_SUCCESS;
   }
 
+  remixapi_ErrorCode setLegacyHostOption(std::string key, const char* value) {
+    std::lock_guard lock { s_mutex };
+    dxvk::RtxOptionImpl* option = dxvk::RtxOptionImpl::getOptionByFullName(key);
+    if (option == nullptr) {
+      return REMIXAPI_ERROR_CODE_GENERAL_FAILURE;
+    }
+
+    dxvk::Config config;
+    config.setOptionMove(std::move(key), std::string { value });
+    std::lock_guard<std::mutex> optionLock(dxvk::RtxOptionImpl::getUpdateMutex());
+    option->readOption(config, dxvk::RtxOptionLayer::getDerivedLayer());
+    return REMIXAPI_ERROR_CODE_SUCCESS;
+  }
+
+  remixapi_ErrorCode REMIXAPI_CALL setLegacyHostConfigVariable(const char* key, const char* value) {
+    if (key == nullptr || key[0] == '\0' || value == nullptr) {
+      return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+    }
+
+    constexpr std::string_view moonPrefix = "rtx.atmosphere.moon";
+    std::string_view name = key;
+    if (name.size() > moonPrefix.size() + 3 && name.substr(0, moonPrefix.size()) == moonPrefix) {
+      const char index = name[moonPrefix.size()];
+      const auto field = name.substr(moonPrefix.size() + 2, name.size() - moonPrefix.size() - 3);
+      if (index >= '0' && index <= '3' && name[moonPrefix.size() + 1] == '.' && name.back() == index
+       && (field == "rotation" || field == "elevation" || field == "phase" || field == "enabled")) {
+        return setLegacyHostOption(std::string(name.substr(0, name.size() - 1)), value);
+      }
+    }
+
+    if (name == "rtx.atmosphere.sunElevation" || name == "rtx.atmosphere.sunRotation"
+     || name == "rtx.atmosphere.sunIntensity") {
+      return setLegacyHostOption(std::string(name), value);
+    }
+
+    return remixapi_SetConfigVariable(key, value);
+  }
+
   remixapi_ErrorCode REMIXAPI_CALL remixapi_RequestVramCompaction() {
     REMIX_FORK_RECORD0(RequestVramCompaction);
     return dxvk::fork_hooks::requestVramCompaction(tryAsDxvk());
@@ -3067,6 +3107,22 @@ extern "C"
     return REMIXAPI_ERROR_CODE_SUCCESS;
   }
 
+  remixapi_ErrorCode REMIXAPI_CALL setLegacyHostGameValue(const char* key, const char* value) {
+    const auto status = remixapi_SetGameValue(key, value);
+    if (status != REMIXAPI_ERROR_CODE_SUCCESS) {
+      return status;
+    }
+
+    const std::string_view name = key;
+    if (name == "__weather.target") {
+      return setLegacyHostOption("rtx.weather.gameWeather", value);
+    }
+    if (name == "__weather.blend_seconds") {
+      return setLegacyHostOption("rtx.weather.transitionSeconds", value);
+    }
+    return status;
+  }
+
   remixapi_ErrorCode REMIXAPI_CALL remixapi_GetGameValue(
     const char* key,
     char*       out_buffer,
@@ -3389,6 +3445,23 @@ extern "C"
     }
     static_assert(sizeof(interf) == 328, "Add/remove function registration");
 
+    // Only a launcher that has verified the old host's 384-byte buffer can opt into the larger write.
+    if (info->version == REMIXAPI_VERSION_MAKE(0, 1000, 0)
+     && dxvk::env::getEnvVar("DXVK_REMIX_LEGACY_DISPLAY_API") == "1") {
+      struct LegacyInterface {
+        remixapi_Interface base;
+        unsigned char display[dxvk::remix_api::kLegacyDisplayEntriesSize];
+      };
+      static_assert(sizeof(LegacyInterface) == 384);
+      interf.SetConfigVariable = setLegacyHostConfigVariable;
+      interf.SetGameValue = setLegacyHostGameValue;
+      LegacyInterface legacy { interf, {} };
+      dxvk::remix_api::fillLegacyDisplayEntries(legacy.display);
+      std::memcpy(out_result, &legacy, sizeof(legacy));
+      dxvk::Logger::info("Remix API: legacy direct-present display interface enabled");
+      return REMIXAPI_ERROR_CODE_SUCCESS;
+    }
+
     *out_result = interf;
     return REMIXAPI_ERROR_CODE_SUCCESS;
   }
@@ -3397,6 +3470,18 @@ extern "C"
 
 namespace dxvk {
   namespace remix_api {
+
+    void setHostInputWindow(RemixApiDevice& host, HWND window) {
+      host.EmitCs([window](DxvkContext* ctx) {
+        ctx->getCommonObjects()->getImgui().setHostInputWindow(window);
+      });
+    }
+
+    void setSharedScreenOverlay(RemixApiDevice& host, const Rc<DxvkImageView>& view, float opacity) {
+      host.EmitCs([view, opacity](DxvkContext* ctx) {
+        static_cast<RtxContext*>(ctx)->setSharedScreenOverlay(view, opacity);
+      });
+    }
 
     RemixApiDevice* registeredDevice() {
       return tryAsDxvk();

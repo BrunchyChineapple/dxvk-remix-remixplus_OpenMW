@@ -113,7 +113,8 @@ namespace fork_hooks {
   // The CPU overlay image is recreated when its size or format changes. The GPU layers were copied into
   // their slot images when they were set, and persist until the host replaces or clears them.
   void dispatchScreenOverlay(RtxContext& ctx, Resources::RaytracingOutput& rtOutput) {
-    if (!ctx.m_pendingScreenOverlay.has_value() && ctx.m_gpuScreenOverlayCount == 0) {
+    if (!ctx.m_pendingScreenOverlay.has_value() && ctx.m_gpuScreenOverlayCount == 0
+     && ctx.m_sharedScreenOverlay == nullptr) {
       return;
     }
 
@@ -221,6 +222,12 @@ namespace fork_hooks {
         blend(slot.view, slot.opacity, slot.flags, slot.rect, slot.alphaCutoff);
       }
     }
+
+    if (ctx.m_sharedScreenOverlay != nullptr) {
+      // The shared OpenGL image has its first row at the bottom of the screen.
+      static constexpr float bottomUpRect[4] = { 0.0f, 1.0f, 1.0f, -1.0f };
+      blend(ctx.m_sharedScreenOverlay, ctx.m_sharedScreenOverlayOpacity, 0, bottomUpRect, 0.0f);
+    }
   }
 
   // Pins the ImGui and ImPlot context pointers to the dev menu's contexts at wndProcHandler entry.
@@ -237,6 +244,11 @@ namespace fork_hooks {
   }
 
 } // namespace fork_hooks
+
+  void RtxContext::setSharedScreenOverlay(Rc<DxvkImageView> view, float opacity) {
+    m_sharedScreenOverlay = std::move(view);
+    m_sharedScreenOverlayOpacity = opacity;
+  }
 
   // Runs on the command-stream thread (queued by remixapi_DrawScreenOverlayD3D11), so each copy is recorded
   // after every draw the host issued to the source before the call. A slot's image is only recreated when
