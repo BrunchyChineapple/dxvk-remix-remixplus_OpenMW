@@ -745,6 +745,24 @@ SurfaceMaterialInteractionSample translucentSurfaceMaterialInteractionCalcSpecul
   return materialSample;
 }
 
+// Approximate the sheet's internal bounces at the macroscopic incidence angle.
+void evalOpenPbrRoughSheetWeights(float ior, float cosView, float thickness, vec3 transmittanceColor,
+  out vec3 reflected, out vec3 transmitted)
+{
+  const float outsideEta = rcp(ior);
+  const float cosInside = sqrt(max(1.0f - square(outsideEta) * (1.0f - square(cosView)), materialEpsilon));
+  const float fresnel = evalOpenPbrTransmissionFresnel(outsideEta, cosView);
+  if (fresnel >= 1.0f) {
+    reflected = vec3(1.0f);
+    transmitted = vec3(0.0f);
+    return;
+  }
+  const vec3 extinction = transmittanceToAttenuationCoefficient(transmittanceColor, 1.0f);
+  const vec3 attenuation = evalBeerLambertAttenuation(extinction, thickness / cosInside);
+  reflected = evalThinReflectionGeometricSeriesThroughput(fresnel, fresnel, attenuation);
+  transmitted = evalThinTransmissionGeometricSeriesThroughput(fresnel, fresnel, attenuation);
+}
+
 // Samples glass using Smith GGX visible normals.
 void translucentSurfaceMaterialInteractionCalcRoughSample(
   TranslucentSurfaceMaterialInteraction material,
@@ -776,15 +794,11 @@ void translucentSurfaceMaterialInteractionCalcRoughSample(
   float perceptualRoughness = material.perceptualRoughness;
   vec3 sheetThroughput = vec3(0.0f);
   if (thinWalled) {
-    // Approximate the sheet's internal bounces at the macroscopic incidence angle.
-    const float outsideEta = rcp(material.refractiveIndex);
-    const float cosInside = sqrt(max(1.0f - square(outsideEta) * (1.0f - square(cosView)), materialEpsilon));
-    const float interfaceFresnel = evalOpenPbrTransmissionFresnel(outsideEta, cosView);
-    const float distance = translucentSurfaceMaterialInteractionGetThinWallThickness(material) / cosInside;
-    const vec3 extinction = transmittanceToAttenuationCoefficient(material.transmittanceColor, 1.0f);
-    const vec3 attenuation = evalBeerLambertAttenuation(extinction, distance);
-    const vec3 reflected = evalThinReflectionGeometricSeriesThroughput(interfaceFresnel, interfaceFresnel, attenuation);
-    const vec3 transmitted = evalThinTransmissionGeometricSeriesThroughput(interfaceFresnel, interfaceFresnel, attenuation);
+    vec3 reflected;
+    vec3 transmitted;
+    evalOpenPbrRoughSheetWeights(material.refractiveIndex, cosView,
+      translucentSurfaceMaterialInteractionGetThinWallThickness(material), material.transmittanceColor,
+      reflected, transmitted);
     const float reflectionWeight = calcBt709Luminance(reflected);
     const float transmissionWeight = calcBt709Luminance(transmitted);
     const float reflectionProbability = reflectionWeight / max(reflectionWeight + transmissionWeight, materialEpsilon);

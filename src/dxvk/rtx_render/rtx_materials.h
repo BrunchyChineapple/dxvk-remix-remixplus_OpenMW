@@ -1356,7 +1356,7 @@ struct RtTranslucentSurfaceMaterial {
     m_refractiveIndex(refractiveIndex),
     m_transmittanceMeasurementDistance(transmittanceMeasurementDistance), m_transmittanceColor(transmittanceColor),
     m_enableEmission(enableEmission), m_openPbrTransmissionMode(openPbrTransmissionMode),
-    m_packedTransmissionRoughness(glm::packHalf1x16(openPbrTransmissionMode && !isThinWalled && refractiveIndex > 1.0f
+    m_packedTransmissionRoughness(glm::packHalf1x16(openPbrTransmissionMode && glm::unpackHalf1x16(glm::packHalf1x16(refractiveIndex)) > 1.0f
       ? openPbrTransmissionRoughness : 0.0f)),
     m_emissiveIntensity(emissiveIntensity), m_emissiveColorConstant(emissiveColorConstant),
     m_isThinWalled(isThinWalled), m_thinWallThickness(thinWallThickness), m_useDiffuseLayer(useDiffuseLayer), m_samplerIndex(samplerIndex),
