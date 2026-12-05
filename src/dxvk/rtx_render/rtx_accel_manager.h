@@ -223,6 +223,14 @@ public:
 
   uint32_t getSurfaceCount() const { return m_reorderedSurfaces.size(); }
   const std::vector<RtInstance*>& getOrderedInstances() const { return m_reorderedSurfaces; }
+
+  // Counts the primitives in prepared surface slots [first, end).
+  uint32_t getSurfacePrimitiveCount(uint32_t first, uint32_t end) const {
+    const auto& offsets = m_reorderedSurfacesPrimitiveIDPrefixSum;
+    assert(first <= end && end < offsets.size());
+    return offsets[end] - offsets[first];
+  }
+
   // Per surface slot, the index offset of a split (billboard) geometry, 0 otherwise.
   const std::vector<uint32_t>& getOrderedInstanceFirstIndexOffsets() const { return m_reorderedSurfacesFirstIndexOffset; }
 

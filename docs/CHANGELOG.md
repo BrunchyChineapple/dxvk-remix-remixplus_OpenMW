@@ -30,6 +30,9 @@ Entry format:
 
 ## 2026-12-05
 
+### Detailed profiler during cell transitions
+Scene statistics validate surface slots against the live instance table and read triangle counts from the prepared surface data. This keeps detailed profiling running while a scene unloads.
+
 ### Resident point-instancer transforms
 USD point-instancer transform arrays can be reused when batches move in the packed GPU buffer. Point instances use current motion history and a read-only surface template. Distance culling retains refit-compatible instance masks.
 

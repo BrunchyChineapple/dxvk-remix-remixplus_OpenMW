@@ -525,19 +525,32 @@ namespace dxvk {
     uint64_t tris = 0, alphaTris = 0, ommUserTris = 0, ommReadyTris = 0;
     uint32_t geomOpaque = 0, geomNonOpaque = 0, solidNonOpaque = 0;
     uint64_t solidNonOpaqueTris = 0;
-    for (const RtInstance* inst : accel.getOrderedInstances()) {
-      if (inst == nullptr) {
+    const auto& surfaces = accel.getOrderedInstances();
+    // Surface slots can outlive their instances during a scene transition.
+    for (const RtInstance* inst : scene.getInstanceTable()) {
+      const uint32_t slot = inst->getSurfaceIndex();
+      if (slot >= surfaces.size() || surfaces[slot] != inst) {
         continue;
       }
-      instances++;
-      if (inst->isHidden()) {
-        hidden++;
+
+      // Point instancers and split geometry reserve contiguous slots. The cached path can assign the last slot.
+      uint32_t first = slot;
+      while (first > 0 && surfaces[first - 1] == inst) {
+        --first;
       }
-      const BlasEntry* blas = inst->getBlas();
-      const uint32_t prims = blas ? blas->modifiedGeometryData.calculatePrimitiveCount() : 0;
+      uint32_t end = slot + 1;
+      while (end < surfaces.size() && surfaces[end] == inst) {
+        ++end;
+      }
+      const uint32_t slotCount = end - first;
+      const uint32_t prims = accel.getSurfacePrimitiveCount(first, end);
+      instances += slotCount;
+      if (inst->isHidden()) {
+        hidden += slotCount;
+      }
       tris += prims;
       if (!inst->isOpaque()) {
-        alphaTested++;
+        alphaTested += slotCount;
         alphaTris += prims;
       }
       // Geometry opacity audit. BLAS geometry flags are per member (merged
@@ -549,24 +562,24 @@ namespace dxvk {
         const bool opaqueGeom = (inst->getGeometryFlags() & VK_GEOMETRY_OPAQUE_BIT_KHR) != 0 &&
                                 (inst->getVkInstance().flags & VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR) == 0;
         if (opaqueGeom) {
-          geomOpaque++;
+          geomOpaque += slotCount;
         } else {
-          geomNonOpaque++;
+          geomNonOpaque += slotCount;
           if (inst->surface.alphaState.isFullyOpaque && inst->getMaterialType() == MaterialDataType::Opaque) {
-            solidNonOpaque++;
+            solidNonOpaque += slotCount;
             solidNonOpaqueTris += prims;
           }
         }
       }
       if (omm && OpacityMicromapManager::usesOpacityMicromap(*inst)) {
-        ommUsers++;
+        ommUsers += slotCount;
         ommUserTris += prims;
         const int readiness = omm->getOmmReadiness(*inst);
         if (readiness == 2) {
-          ommReady++;
+          ommReady += slotCount;
           ommReadyTris += prims;
         } else if (readiness == 1) {
-          ommPending++;
+          ommPending += slotCount;
         }
       }
     }
@@ -603,8 +616,9 @@ namespace dxvk {
     // Render/output resolution from the most recent frame in the ring.
     const FrameRec& last = m_ring[(ctx.getDevice()->getCurrentFrameId()) % kRing];
 
-    Logger::info(str::format("[SceneStats] tlasInstances=", accel.getTlasInstanceCount(),
-      " piSlots=", accel.getPointInstancerSlotCount(), " piBatches=", accel.getPointInstancerBatchCount(),
+    Logger::info(str::format("[SceneStats] tlasInstances=", instances ? accel.getTlasInstanceCount() : 0,
+      " piSlots=", instances ? accel.getPointInstancerSlotCount() : 0,
+      " piBatches=", instances ? accel.getPointInstancerBatchCount() : 0,
       " surfaces=", instances, " hidden=", hidden,
       " | mergedBlas=", as.bucketCount, " mergedInstances=", as.bucketInstances, " mergedPrims=", as.bucketPrims,
       " perGeomBlas=", as.dynamicCount, " pooledBlas=", as.pooledCount,
