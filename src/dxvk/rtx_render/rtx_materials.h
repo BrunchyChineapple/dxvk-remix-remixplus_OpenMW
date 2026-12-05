@@ -1346,13 +1346,14 @@ struct RtTranslucentSurfaceMaterial {
     float transmittanceMeasurementDistance, const Vector3& transmittanceColor,
     bool enableEmission, float emissiveIntensity, const Vector3& emissiveColorConstant,
     bool isThinWalled, float thinWallThickness, bool useDiffuseLayer, uint32_t samplerIndex,
-    uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID) :
+    uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID, uint8_t openPbrTransmissionMode = 0) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
     m_refractiveIndex(refractiveIndex),
     m_transmittanceMeasurementDistance(transmittanceMeasurementDistance), m_transmittanceColor(transmittanceColor),
-    m_enableEmission(enableEmission), m_emissiveIntensity(emissiveIntensity), m_emissiveColorConstant(emissiveColorConstant),
+    m_enableEmission(enableEmission), m_openPbrTransmissionMode(openPbrTransmissionMode),
+    m_emissiveIntensity(emissiveIntensity), m_emissiveColorConstant(emissiveColorConstant),
     m_isThinWalled(isThinWalled), m_thinWallThickness(thinWallThickness), m_useDiffuseLayer(useDiffuseLayer), m_samplerIndex(samplerIndex),
     m_samplerFeedbackStamp(samplerFeedbackStamp)
   {
@@ -1369,7 +1370,12 @@ struct RtTranslucentSurfaceMaterial {
     uint16_t flags = surfaceMaterialTypeTranslucent;
 
     // Note: Respect override flag here to let the GPU do less work in determining if the diffuse layer should be used or not.
-    if (m_useDiffuseLayer || getEnableDiffuseLayerOverrideHack()) {
+    if (m_openPbrTransmissionMode != 0) {
+      flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION;
+      if (m_openPbrTransmissionMode == 2) {
+        flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT;
+      }
+    } else if (m_useDiffuseLayer || getEnableDiffuseLayerOverrideHack()) {
       flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER;
     }
 
@@ -1483,6 +1489,9 @@ private:
       m_samplerFeedbackStamp,
     };
     m_cachedHash = XXH3_64bits(&hashData, sizeof(hashData));
+    if (m_openPbrTransmissionMode != 0) {
+      m_cachedHash = XXH64(&m_openPbrTransmissionMode, sizeof(m_openPbrTransmissionMode), m_cachedHash);
+    }
   }
 
   void updateCachedData() {
@@ -1515,6 +1524,7 @@ private:
   Vector3 m_transmittanceColor;
   float m_transmittanceMeasurementDistance;
   bool m_enableEmission;
+  uint8_t m_openPbrTransmissionMode;
   float m_emissiveIntensity;
   Vector3 m_emissiveColorConstant;
   bool m_isThinWalled;

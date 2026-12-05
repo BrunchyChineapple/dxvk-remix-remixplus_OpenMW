@@ -46,6 +46,14 @@ f16vec3 translucentSurfaceMaterialInteractionResolveTransmittanceColor(f16vec3 t
   return gammaToLinear(transmittanceColor);
 }
 
+float translucentSurfaceMaterialInteractionEvalFresnel(
+  TranslucentSurfaceMaterialInteraction material, float eta, float cosIncident)
+{
+  return (material.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION) != 0
+    ? evalOpenPbrTransmissionFresnel(eta, cosIncident)
+    : evalTranslucentSchlickFresnelTIR(material.baseReflectivity, eta, cosIncident);
+}
+
 // Translucent Surface Material Interaction Functions
 
 TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreate(
@@ -106,7 +114,8 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   const bool normalLoaded = surfaceMaterialInteractionTextureReadHelper(translucentSurfaceMaterial.normalTextureIndex, translucentSurfaceMaterial.samplerIndex, surfaceInteraction, normalSample);
   // Note: Premultiplied alpha should really be used here for the transmittance or diffuse color as without it "transparent" regions of the texture in the diffuse color case for
   // example may cause incorrect coloration on the edges of more opaque regions due to texture filtering. This is hard to ensure on the art pipeline side of things however.
-  const bool transmittanceOrDiffuseLoaded = surfaceMaterialInteractionTextureReadHelper(translucentSurfaceMaterial.transmittanceOrDiffuseTextureIndex, translucentSurfaceMaterial.samplerIndex, surfaceInteraction, transmittanceOrDiffuseSample);
+  const bool openPbrTransmission = (translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION) != 0;
+  const bool transmittanceOrDiffuseLoaded = !openPbrTransmission && surfaceMaterialInteractionTextureReadHelper(translucentSurfaceMaterial.transmittanceOrDiffuseTextureIndex, translucentSurfaceMaterial.samplerIndex, surfaceInteraction, transmittanceOrDiffuseSample);
   const bool emissiveColorLoaded = surfaceMaterialInteractionTextureReadHelper(translucentSurfaceMaterial.emissiveColorTextureIndex, translucentSurfaceMaterial.samplerIndex, surfaceInteraction, emissiveColorSample);
 
   // Create a tangent to world space matrix for future calculations
@@ -158,7 +167,8 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   // Note: Gamma correct color inputs (be it from a constant or a texture). Currently assuming all textures are not using sRGB formats which
   // automatically do this conversion.
   // Todo: Disable this for when a sRGB texture is the source of the transmittance or diffuse color.
-  transmittanceColor = translucentSurfaceMaterialInteractionResolveTransmittanceColor(transmittanceColor);
+  if (!openPbrTransmission)
+    transmittanceColor = translucentSurfaceMaterialInteractionResolveTransmittanceColor(transmittanceColor);
   diffuseColor = gammaToLinear(diffuseColor);
 
   // Load Emissive Color
@@ -291,7 +301,16 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
 
   translucentSurfaceMaterialInteraction.emissiveRadiance = emissiveRadiance;
 
-  if (useDiffuseLayer)
+  const uint openPbrFlags = translucentSurfaceMaterial.flags &
+    (TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION | TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT);
+  if (openPbrFlags != 0)
+  {
+    // OpenPBR uses the authored linear constant in both the hit and G-buffer paths.
+    translucentSurfaceMaterialInteraction.transmittanceColor = translucentSurfaceMaterial.transmittanceColor;
+    translucentSurfaceMaterialInteraction.diffuseColor = vec3(0.0f);
+    translucentSurfaceMaterialInteraction.diffuseOpacity = 0.0f;
+  }
+  else if (useDiffuseLayer)
   {
     // Transmittance color is constant when diffuse layer is in use
     translucentSurfaceMaterialInteraction.transmittanceColor =
@@ -312,7 +331,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   }
 
   translucentSurfaceMaterialInteraction.flags =
-    (useDiffuseLayer ? TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER : 0);
+    uint8_t(openPbrFlags | (useDiffuseLayer ? TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER : 0));
 
   return translucentSurfaceMaterialInteraction;
 }
@@ -362,13 +381,15 @@ SurfaceMaterialInteractionLobeSample translucentSurfaceMaterialInteractionCalcLo
     // Todo: This will result in TIR at times (a reflection fresnel of 1) preventing any transmission to not waste samples on it as expected, but on rough
     // surfaces this may cause issues due to the microfacet normal approximation we use above. We did solve this once before by computing the outgoing direction
     // prior to the lobe selection, but that may be hard in this framework. Regardless this should work fine for the time being on dirac translucent surfaces.
-    fresnel = evalTranslucentSchlickFresnelTIR(translucentSurfaceMaterialInteraction.baseReflectivity, relativeRefractiveIndex, normalDotOutputDirection);
+    fresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, relativeRefractiveIndex, normalDotOutputDirection);
   }
   else
   {
     // Note: Fine to use evalTranslucentSchlickFresnel here as the influence of TIR on the function will never have to be taken into account due to being outside
     // the medium.
-    fresnel = evalTranslucentSchlickFresnel(translucentSurfaceMaterialInteraction.baseReflectivity, normalDotOutputDirection);
+    fresnel = translucentSurfaceMaterialInteractionEvalFresnel(translucentSurfaceMaterialInteraction,
+      materialIoRVacuum / translucentSurfaceMaterialInteraction.refractiveIndex, normalDotOutputDirection);
   }
 
   // Calculate lobe probabilities
@@ -506,10 +527,10 @@ SurfaceMaterialInteractionSample translucentSurfaceMaterialInteractionCalcSpecul
 
   // Calculate the fresnel of the sample
 
-  const float outsideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, outsideRelativeRefractiveIndex, abs(outputDirectionDotMicrofacetNormal));
-  const float insideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
+  const float outsideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, outsideRelativeRefractiveIndex, abs(outputDirectionDotMicrofacetNormal));
+  const float insideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
 
   // Calculate the throughput of the sample
 
@@ -607,10 +628,10 @@ SurfaceMaterialInteractionSample translucentSurfaceMaterialInteractionCalcSpecul
   // Calculate the fresnel of the sample
   // Note: This is done in advance to determine TIR before BRDF/BTDF evaluation
 
-  const float outsideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, outsideRelativeRefractiveIndex, outputDirectionDotMicrofacetNormal);
-  const float insideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
+  const float outsideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, outsideRelativeRefractiveIndex, outputDirectionDotMicrofacetNormal);
+  const float insideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
 
   // Switch between reflection and transmission
 
@@ -660,6 +681,8 @@ SurfaceMaterialInteractionSample translucentSurfaceMaterialInteractionCalcSpecul
 
       // Note: Simplified version of (weight / solidAnglePdf) * (n.l)
       throughput = float(1.0f - outsideFresnel).xxx;
+      if ((translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT) != 0)
+        throughput *= translucentSurfaceMaterialInteraction.transmittanceColor;
 
       // Flip the inside medium flag as transmission occured
 
@@ -821,10 +844,10 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
 
   // Calculate the fresnel of the sample
 
-  const float outsideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, outsideRelativeRefractiveIndex, abs(outputDirectionDotMicrofacetNormal));
-  const float insideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
+  const float outsideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, outsideRelativeRefractiveIndex, abs(outputDirectionDotMicrofacetNormal));
+  const float insideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
 
   // Calculate the attenuation of the sample
 
@@ -963,10 +986,10 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
   // Calculate the fresnel of the sample
   // Note: This is done in advance to determine TIR before BRDF/BTDF evaluation
 
-  const float outsideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, outsideRelativeRefractiveIndex, outputDirectionDotMicrofacetNormal);
-  const float insideFresnel = evalTranslucentSchlickFresnelTIR(
-    translucentSurfaceMaterialInteraction.baseReflectivity, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
+  const float outsideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, outsideRelativeRefractiveIndex, outputDirectionDotMicrofacetNormal);
+  const float insideFresnel = translucentSurfaceMaterialInteractionEvalFresnel(
+    translucentSurfaceMaterialInteraction, insideRelativeRefractiveIndex, refractedDirectionDotMicrofacetNormal);
 
   // Calculate needed quantities
 
@@ -1013,6 +1036,8 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
       // Calculate the attenuation of the sample
 
       attenuation = float(1.0f - outsideFresnel).xxx;
+      if ((translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT) != 0)
+        attenuation *= translucentSurfaceMaterialInteraction.transmittanceColor;
 
       // Calculate the vector transform matrix for the refraction event
 

@@ -31,7 +31,9 @@ TranslucentSurfaceMaterial translucentSurfaceMaterialCreate(MemoryPolymorphicSur
     translucentSurfaceMaterial.normalTextureIndex = BINDING_INDEX_INVALID;
     translucentSurfaceMaterial.emissiveColorTextureIndex = BINDING_INDEX_INVALID;
     translucentSurfaceMaterial.emissiveIntensity = 0.f;
-    translucentSurfaceMaterial.refractiveIndex = 1.f;
+    if ((translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION) == 0) {
+      translucentSurfaceMaterial.refractiveIndex = 1.f;
+    }
     translucentSurfaceMaterial.emissiveColorConstant = 0.f;
     return translucentSurfaceMaterial;
   }
@@ -41,11 +43,30 @@ TranslucentSurfaceMaterial translucentSurfaceMaterialCreate(MemoryPolymorphicSur
   }
 }
 
+// The eta argument is incident IOR divided by transmitted IOR.
+float evalOpenPbrTransmissionFresnel(float eta, float cosIncident)
+{
+  const float cosI = saturate(abs(cosIncident));
+  if (eta == 1.0f)
+    return 0.0f;
+  const float sinTransmittedSquared = eta * eta * (1.0f - cosI * cosI);
+  if (sinTransmittedSquared >= 1.0f)
+    return 1.0f;
+
+  const float cosT = sqrt(1.0f - sinTransmittedSquared);
+  const float s = (eta * cosI - cosT) / (eta * cosI + cosT);
+  const float p = (cosI - eta * cosT) / (cosI + eta * cosT);
+  return 0.5f * (s * s + p * p);
+}
+
 // Note: This function should only be called on thick translucent surfaces and must be checked in advance.
 vec3 translucentSurfaceMaterialEvalVolumeTransmittance(
   TranslucentSurfaceMaterial translucentSurfaceMaterial,
   float distance)
 {
+  if ((translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT) != 0)
+    return vec3(1.0f);
+
   // Note: Ideally we shouldn't be constantly decoding this on the GPU, but for now this is fine as we don't
   // really have a good place to store the attenuation coefficient without risking precision issues (though 16
   // bit floats might be acceptable).
@@ -61,6 +82,9 @@ vec3 translucentSurfaceMaterialEvalVolumeTransmittance(
 
 vec3 translucentSurfaceMaterialEvalInfiniteVolumeTransmittance(TranslucentSurfaceMaterial translucentSurfaceMaterial)
 {
+  if ((translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT) != 0)
+    return vec3(1.0f);
+
   const vec3 attenuationCoefficient = transmittanceToAttenuationCoefficient(
     translucentSurfaceMaterial.transmittanceColor,
     translucentSurfaceMaterial.thicknessOrMeasurementDistance);

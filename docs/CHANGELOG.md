@@ -30,6 +30,13 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR absorbing transmission
+
+USD replacements can opt into dielectric transmission with a linear RGB color, thin-sheet or solid geometry,
+and a reference depth for absorption inside closed geometry.
+- Options. No new graphics settings. USD replacements opt in per material.
+- [OpenPBR transmission authoring](../documentation/OpenPbrOpaqueBase.md#absorbing-transmission)
+
 ### OpenPBR coat and fuzz for opaque replacements
 
 Opaque USD replacement shaders can specify coat and fuzz weight and roughness. Direct lighting, indirect sampling and the PDF used for light sampling share the layer response.

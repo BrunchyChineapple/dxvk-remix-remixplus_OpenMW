@@ -41,4 +41,25 @@ The coat uses an isotropic GGX reflection with a dielectric IOR of 1.6. Fuzz use
 LTC table. The renderer attenuates the underlying lobes and uses a mixture of the base, coat and fuzz PDFs for
 specular sampling. Coat and fuzz both use neutral color in this preview.
 
-Native OpenPBR material graphs, coat tint, a separate coat normal and volumetric transmission need further integration.
+Native OpenPBR material graphs, coat tint and a separate coat normal need further integration.
+
+### Absorbing transmission
+
+On an opaque or translucent Remix replacement shader, set float inputs:openpbr_transmission_weight = 1
+to select the transmitting dielectric. Weight 0 leaves the existing material selection in place.
+Intermediate weights currently use the existing material and emit an import warning.
+
+| USD input | Default | Meaning |
+| --- | --- | --- |
+| inputs:openpbr_transmission_color | (1, 1, 1) | Linear RGB transmission color. |
+| inputs:openpbr_transmission_depth | 0 | Length in centimeters for the transmission color of a closed volume. Remix converts it using the scene scale. |
+| inputs:openpbr_specular_ior | 1.5 | Dielectric index of refraction, clamped to the supported range of 1 to 3. |
+| inputs:openpbr_geometry_thin_walled | false | Treat a pane as a thin sheet and use its color at normal incidence. |
+
+Closed volumes with positive depth use Beer–Lambert absorption. Zero depth tints each refraction event and
+leaves the interior clear. Thin sheets use angle-dependent absorption and the two dielectric interfaces while
+preserving the net ray direction. They also transmit colored light in the thin-surface visibility pass.
+
+This preview uses Remix's ideal specular reflection and refraction paths with exact dielectric Fresnel.
+Rough transmission, volume scattering, dispersion, weighted opaque-to-translucent mixtures, and stacking
+the opaque coat and fuzz lobes over transmission require separate integration.

@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -749,6 +750,46 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
   auto getTextureFunctor = [&](const pxr::UsdPrim& shader, const pxr::TfToken& name) {
     return getTexture(args, shader, name, preloadTextures);
   };
+
+  static const pxr::TfToken kTransmissionWeight("inputs:openpbr_transmission_weight");
+  float transmissionWeight = 0.0f;
+  const bool authoredTransmission = shader.GetAttribute(kTransmissionWeight).Get(&transmissionWeight);
+  if (materialType != RtSurfaceMaterialType::RayPortal && authoredTransmission && transmissionWeight > 0.0f) {
+    if (transmissionWeight == 1.0f) {
+      static const pxr::TfToken kDepth("inputs:openpbr_transmission_depth");
+      static const pxr::TfToken kColor("inputs:openpbr_transmission_color");
+      static const pxr::TfToken kIor("inputs:openpbr_specular_ior");
+      static const pxr::TfToken kThinWalled("inputs:openpbr_geometry_thin_walled");
+      float depthCm = 0.0f;
+      pxr::GfVec3f color(1.0f);
+      float ior = 1.5f;
+      bool thinWalled = false;
+      shader.GetAttribute(kDepth).Get(&depthCm);
+      shader.GetAttribute(kColor).Get(&color);
+      shader.GetAttribute(kIor).Get(&ior);
+      shader.GetAttribute(kThinWalled).Get(&thinWalled);
+
+      const bool hasVolume = !thinWalled && std::isfinite(depthCm) && depthCm > 0.0f;
+      const auto finiteOr = [](float value, float fallback) {
+        return std::isfinite(value) ? value : fallback;
+      };
+      auto getOpenPbrTexture = [&](const pxr::UsdPrim& prim, const pxr::TfToken& name) {
+        return name == TranslucentMaterialData::getTransmittanceTextureToken() ? TextureRef{} : getTextureFunctor(prim, name);
+      };
+      auto material = TranslucentMaterialData::deserialize(getOpenPbrTexture, shader);
+      material.setRefractiveIndex(finiteOr(ior, 1.5f));
+      material.setTransmittanceColor(Vector3(finiteOr(color[0], 1.0f), finiteOr(color[1], 1.0f), finiteOr(color[2], 1.0f)));
+      material.setEnableThinWalled(thinWalled);
+      material.setThinWallThickness(1.0f);
+      material.setTransmittanceMeasurementDistance(hasVolume
+        ? depthCm * (RtxOptions::getMeterToWorldUnitScale() / 100.0f) : 1.0f);
+      material.setEnableDiffuseLayer(false);
+      material.setOpenPbrTransmissionMode(thinWalled || hasVolume ? 1u : 2u);
+      return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(std::move(material), particleSystem, shouldIgnore)) };
+    }
+
+    Logger::warn(str::format("OpenPBR transmission currently requires weight 0 or 1 on ", shader.GetPath().GetString()));
+  }
 
   switch (materialType) {
   case RtSurfaceMaterialType::Opaque:

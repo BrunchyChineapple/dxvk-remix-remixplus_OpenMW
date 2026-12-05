@@ -2651,11 +2651,13 @@ namespace dxvk {
     trackTexture(translucentMaterialData.getTransmittanceTexture(), transmittanceTextureIndex, hasTexcoords, true, &samplerFeedbackStamp);
     trackTexture(translucentMaterialData.getEmissiveColorTexture(), emissiveColorTextureIndex, hasTexcoords, true, &samplerFeedbackStamp);
 
+    const uint32_t transmissionMode = translucentMaterialData.getOpenPbrTransmissionMode();
+    const float ior = translucentMaterialData.getRefractiveIndex();
     return RtTranslucentSurfaceMaterial{
       normalTextureIndex,
       transmittanceTextureIndex,
       emissiveColorTextureIndex,
-      translucentMaterialData.getRefractiveIndex() * std::clamp(TranslucentMaterialOptions::refractiveIndexScale(), 0.0f, 3.0f),
+      transmissionMode != 0 ? ior : ior * std::clamp(TranslucentMaterialOptions::refractiveIndexScale(), 0.0f, 3.0f),
       translucentMaterialData.getTransmittanceMeasurementDistance(),
       translucentMaterialData.getTransmittanceColor(),
       translucentMaterialData.getEnableEmission(),
@@ -2665,7 +2667,8 @@ namespace dxvk {
       translucentMaterialData.getThinWallThickness(),
       translucentMaterialData.getEnableDiffuseLayer(),
       samplerIndex,
-      samplerFeedbackStamp
+      samplerFeedbackStamp,
+      static_cast<uint8_t>(transmissionMode)
     };
   }
 
