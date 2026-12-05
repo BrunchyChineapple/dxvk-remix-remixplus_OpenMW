@@ -101,7 +101,12 @@ solver. The medium state represents one closed volume at a time.
 Solid glass with dispersion uses an RGB approximation to Cauchy's equation. The integrator samples
 one channel at the first dispersive interface, carries it through subsequent interfaces and reweights
 the path once. The effect is resolved by the stochastic path instead of primary surface replacement.
-Weighted opaque-to-translucent mixtures and stacking coat and fuzz over transmission require separate integration.
+The opaque coat and fuzz controls also apply to glass. The integrator samples both reflection layers
+and scales substrate throughput by the amount that passes through each layer traversal. The coat
+uses the default IOR and both layers share the glass shading normal. Glass layers use the indirect
+path tracer and a directional attenuation approximation.
+
+Weighted opaque-to-translucent mixtures require separate integration.
 
 ### USD OpenPBR Surface nodes
 

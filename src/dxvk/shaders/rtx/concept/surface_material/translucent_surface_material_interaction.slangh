@@ -20,6 +20,7 @@
 * DEALINGS IN THE SOFTWARE.
 */
 #pragma once
+#include "../../utility/openpbr_layers.slangh"
 
 #ifdef VISIBILITY_CORE_MATERIAL
 // The core material records, for the translucent G-buffer decode below.
@@ -213,6 +214,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.flags = translucentSurfaceMaterial.flags;
   translucentSurfaceMaterialInteraction.specularAnisotropy = translucentSurfaceMaterial.specularAnisotropy;
   translucentSurfaceMaterialInteraction.iorSpread = translucentSurfaceMaterial.iorSpread;
+  translucentSurfaceMaterialInteraction.openPbrLayers = translucentSurfaceMaterial.openPbrLayers;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
 
 #ifdef RAY_TRACING_PRIMARY_RAY
@@ -242,6 +244,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   const vec2 optics = unpackFloat2x16(polymorphicSurfaceMaterialInteraction.i32data0);
   translucentSurfaceMaterialInteraction.specularAnisotropy = optics.x;
   translucentSurfaceMaterialInteraction.iorSpread = optics.y;
+  translucentSurfaceMaterialInteraction.openPbrLayers = polymorphicSurfaceMaterialInteraction.i32data1;
   translucentSurfaceMaterialInteraction.perceptualRoughness = polymorphicSurfaceMaterialInteraction.fdata5;
   translucentSurfaceMaterialInteraction.flags = polymorphicSurfaceMaterialInteraction.bdata0;
   translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex = polymorphicSurfaceMaterialInteraction.idata0;
@@ -289,6 +292,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.normalDetail = 0.0f;
   translucentSurfaceMaterialInteraction.specularAnisotropy = translucentSurfaceMaterial.specularAnisotropy;
   translucentSurfaceMaterialInteraction.iorSpread = translucentSurfaceMaterial.iorSpread;
+  translucentSurfaceMaterialInteraction.openPbrLayers = translucentSurfaceMaterial.openPbrLayers;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
   translucentSurfaceMaterialInteraction.baseReflectivity =
     gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity.x;
@@ -867,7 +871,7 @@ void translucentSurfaceMaterialInteractionCalcRoughSample(
   }
 }
 
-void translucentSurfaceMaterialInteractionCalcSample(
+void translucentSurfaceMaterialInteractionCalcBaseSample(
   TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteraction,
   float lobeRandom,
   inout RNG randomState,
@@ -903,6 +907,88 @@ void translucentSurfaceMaterialInteractionCalcSample(
   }
 }
 
+float openPbrGlassLayerTransmittance(OpenPbrLayers layers, float cosine)
+{
+  const float coat = layers.coatWeight * openPbrCoatFresnel(cosine);
+  const float fuzz = layers.fuzzWeight > 0.0f
+    ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, cosine).z) : 0.0f;
+  return (1.0f - coat) * (1.0f - fuzz);
+}
+
+void translucentSurfaceMaterialInteractionCalcSample(
+  TranslucentSurfaceMaterialInteraction material, float lobeRandom, inout RNG randomState,
+  vec4 tangentToWorldSpaceQuaternion, MinimalRayInteraction ray,
+  inout SurfaceMaterialInteractionSample materialSample, inout SurfaceMaterialInteractionLobeSample lobe,
+  inout bool insideMedium, inout bool penetrateSurface)
+{
+  if (material.openPbrLayers == 0u) {
+    translucentSurfaceMaterialInteractionCalcBaseSample(material, lobeRandom, randomState,
+      tangentToWorldSpaceQuaternion, ray, materialSample, lobe, insideMedium, penetrateSurface);
+    return;
+  }
+
+  const OpenPbrLayers layers = unpackOpenPbrLayers(material.openPbrLayers);
+  const vec3 normal = normalize(material.shadingNormal);
+  vec3 tangent, bitangent;
+  calcOrthonormalBasis(normal, tangent, bitangent);
+  const vec3 view = ray.viewDirection;
+  const vec3 localView = vec3(dot(view, tangent), dot(view, bitangent), dot(view, normal));
+  const bool isSheet = translucentSurfaceMaterialInteractionIsThinWalled(material);
+  const bool outside = !insideMedium || isSheet;
+  const float cosView = saturate(localView.z);
+  const vec3 fuzz = outside && layers.fuzzWeight > 0.0f
+    ? openPbrFuzzCoefficients(layers.fuzzRoughness, cosView) : vec3(0.0f);
+  const float fuzzProbability = layers.fuzzWeight * saturate(fuzz.z);
+  const float coatProbability = outside
+    ? (1.0f - fuzzProbability) * layers.coatWeight * openPbrCoatFresnel(cosView) : 0.0f;
+  const float outerProbability = fuzzProbability + coatProbability;
+
+  if (lobeRandom < outerProbability && cosView > 0.0f) {
+    const float u = getNextSampleBlueNoise(randomState);
+    const float v = getNextSampleBlueNoise(randomState);
+    vec3 localLight;
+    float pdf;
+    float throughput;
+    if (lobeRandom < fuzzProbability) {
+      localLight = openPbrFuzzSample(fuzz, localView, vec2(u, v));
+      pdf = openPbrFuzzPdf(fuzz, localView, localLight);
+      throughput = pdf > 0.0f ? fuzzProbability : 0.0f;
+      lobe.pdf = fuzzProbability;
+    } else {
+      const vec3 facet = calcGGXVisibleNormalDistributionSample(layers.coatAlpha.xx, localView, vec2(u, v));
+      const float viewDotFacet = dot(localView, facet);
+      localLight = reflect(-localView, facet);
+      pdf = localLight.z > 0.0f && viewDotFacet > 0.0f
+        ? evalGGXVisibleNormalDistribution(layers.coatAlpha.xx, localView.x, localView.y, cosView,
+            facet.x, facet.y, facet.z, viewDotFacet) / (4.0f * viewDotFacet)
+        : 0.0f;
+      const float fuzzTransmittance = openPbrLayerTransmission(layers, cosView, saturate(localLight.z), fuzzProbability).y;
+      throughput = pdf > 0.0f
+        ? openPbrCoatProjected(layers, localView, localLight, facet) * fuzzTransmittance / pdf
+        : 0.0f;
+      lobe.pdf = coatProbability;
+    }
+    materialSample.inputDirection = tangent * localLight.x + bitangent * localLight.y + normal * localLight.z;
+    materialSample.throughput = vec3(throughput);
+    materialSample.solidAnglePdf = pdf;
+    lobe.lobe = translucentLobeTypeSpecularReflection;
+    return;
+  }
+
+  const float baseProbability = 1.0f - outerProbability;
+  const float baseRandom = saturate((lobeRandom - outerProbability) / max(baseProbability, materialEpsilon));
+  translucentSurfaceMaterialInteractionCalcBaseSample(material, baseRandom, randomState,
+    tangentToWorldSpaceQuaternion, ray, materialSample, lobe, insideMedium, penetrateSurface);
+  lobe.pdf *= baseProbability;
+  const float cosLight = abs(dot(normal, materialSample.inputDirection));
+  if (outside) {
+    materialSample.throughput *= openPbrGlassLayerTransmittance(layers, cosView);
+  }
+  if (isSheet || (outside != penetrateSurface)) {
+    materialSample.throughput *= openPbrGlassLayerTransmittance(layers, cosLight);
+  }
+}
+
 // Note: Most this code duplicated from translucentSurfaceMaterialInteractionCalcSpecularReflectionSample,
 // but done so if roughness is ever added to glass this path will exist as a dirac on its own.
 SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSRReflectionSample(
@@ -922,6 +1008,7 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
     lobeInformation.diffuseReflectionPresent ||
     !lobeInformation.specularReflectionPresent ||
     !lobeInformation.specularReflectionDirac || translucentSurfaceMaterialInteraction.iorSpread > 0.0f ||
+    translucentSurfaceMaterialInteraction.openPbrLayers != 0u ||
     (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )
   {
@@ -1073,6 +1160,7 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
   if (
     !lobeInformation.specularTransmissionPresent ||
     !lobeInformation.specularTransmissionDirac || translucentSurfaceMaterialInteraction.iorSpread > 0.0f ||
+    translucentSurfaceMaterialInteraction.openPbrLayers != 0u ||
     (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )
   {

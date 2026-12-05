@@ -845,6 +845,20 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
         const float abbe = std::max(finiteOr(abbeNumber, 20.0f), 9.0f);
         material.setOpenPbrTransmissionIorSpread((material.getRefractiveIndex() - 1.0f) * scale / abbe);
       }
+      float coatWeight = 0.0f;
+      float coatRoughness = 0.0f;
+      float fuzzWeight = 0.0f;
+      float fuzzRoughness = 0.5f;
+      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrCoatWeightToken()).Get(&coatWeight);
+      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrCoatRoughnessToken()).Get(&coatRoughness);
+      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrFuzzWeightToken()).Get(&fuzzWeight);
+      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrFuzzRoughnessToken()).Get(&fuzzRoughness);
+      const uint32_t layers = glm::packUnorm4x8(glm::vec4(
+        finiteOr(coatWeight, 0.0f), finiteOr(coatRoughness, 0.0f),
+        finiteOr(fuzzWeight, 0.0f), finiteOr(fuzzRoughness, 0.5f)));
+      if ((layers & 0x00ff00ffu) != 0) {
+        material.setOpenPbrGlassLayers(layers);
+      }
       if (material.getOpenPbrTransmissionRoughness() > 0.0f) {
         material.setOpenPbrTransmissionSpecularAnisotropy(finiteOr(specularAnisotropy, 0.0f));
       }

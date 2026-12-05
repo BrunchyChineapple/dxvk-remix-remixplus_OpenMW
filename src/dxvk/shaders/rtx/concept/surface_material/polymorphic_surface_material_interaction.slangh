@@ -78,6 +78,7 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   polymorphicSurfaceMaterialInteraction.fdata5 = translucentSurfaceMaterialInteraction.perceptualRoughness;
   polymorphicSurfaceMaterialInteraction.i32data0 = packFloat2x16(vec2(
     translucentSurfaceMaterialInteraction.specularAnisotropy, translucentSurfaceMaterialInteraction.iorSpread));
+  polymorphicSurfaceMaterialInteraction.i32data1 = translucentSurfaceMaterialInteraction.openPbrLayers;
   polymorphicSurfaceMaterialInteraction.idata0 = translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex;
   polymorphicSurfaceMaterialInteraction.idata1 = translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor;
   polymorphicSurfaceMaterialInteraction.dlssControlMask = float4x32ToUnorm4x8(1.0f.rrrr);

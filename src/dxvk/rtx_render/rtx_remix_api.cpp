@@ -617,7 +617,8 @@ namespace {
           src.getOpenPbrTransmissionScatter(),
           src.getOpenPbrTransmissionAnisotropy(),
           src.getOpenPbrTransmissionSpecularAnisotropy(),
-          src.getOpenPbrTransmissionIorSpread()
+          src.getOpenPbrTransmissionIorSpread(),
+          src.getOpenPbrGlassLayers()
         } };
       }
       case MaterialDataType::RayPortal:
@@ -764,6 +765,7 @@ namespace {
           0.0f,
           0.0f,
           0.0f, // No dispersion in the legacy API material.
+          0u, // OpenPBR layers are authored in USD.
         } };
       }
       if (auto extPortal = pnext::find<remixapi_MaterialInfoPortalEXT>(&info)) {

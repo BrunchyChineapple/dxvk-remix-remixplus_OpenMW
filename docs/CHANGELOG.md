@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR glass coat and fuzz
+
+Sample the neutral coat and fuzz layers over glass while carrying the underlying dielectric medium.
+
+- [OpenPBR transmission authoring](../documentation/OpenPbrOpaqueBase.md#absorbing-transmission)
+
 ### OpenPBR solid glass dispersion
 
 Sample individual RGB refraction paths with Cauchy's dispersion approximation through solid glass.

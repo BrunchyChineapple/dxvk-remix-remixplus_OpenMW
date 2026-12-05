@@ -156,9 +156,12 @@ struct TranslucentSurfaceMaterial
   float16_t specularAnisotropy;
   // 24: OpenPBR dispersion, IOR difference between the Fraunhofer F and C lines
   float16_t iorSpread;
+  uint16_t reserved;
+  // 26-27: OpenPBR coat and fuzz controls
+  uint32_t openPbrLayers;
 
   // padding (to keep size matching with MemoryPolymorphicSurfaceMaterial)
-  uint16_t data[7];
+  uint16_t data[4];
 };
 
 struct RayPortalSurfaceMaterial
@@ -255,6 +258,7 @@ struct TranslucentSurfaceMaterialInteraction
   float perceptualRoughness;
   float specularAnisotropy;
   float iorSpread;
+  uint32_t openPbrLayers;
   float normalDetail; // 1.0 - dot(shadingNormal, interpolatedNormal)
 
   float baseReflectivity;

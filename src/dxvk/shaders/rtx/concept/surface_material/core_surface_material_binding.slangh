@@ -43,7 +43,7 @@ CoreSurfaceMaterial coreSurfaceMaterialLoad(uint surfaceIndex)
   return core;
 }
 
-// The full material record reads the first 50 bytes of a class 1 core record verbatim.
+// The full material record reads the first 56 bytes of a class 1 core record verbatim.
 MemoryPolymorphicSurfaceMaterial coreSurfaceMaterialTranslucentMemory(uint surfaceIndex)
 {
   MemoryPolymorphicSurfaceMaterial memory;
@@ -52,7 +52,7 @@ MemoryPolymorphicSurfaceMaterial coreSurfaceMaterialTranslucentMemory(uint surfa
   {
     memory.data[i] = coreMaterialRows[cb.coreMaterialTable][surfaceIndex * 4 + i];
   }
-  const uint lastWord = coreMaterialRows[cb.coreMaterialTable][surfaceIndex * 4 + 3].x;
-  memory.data[3] = uint4(lastWord & 0xffffu, 0u, 0u, 0u);
+  const uint2 finalWords = coreMaterialRows[cb.coreMaterialTable][surfaceIndex * 4 + 3].xy;
+  memory.data[3] = uint4(finalWords, 0u, 0u);
   return memory;
 }
