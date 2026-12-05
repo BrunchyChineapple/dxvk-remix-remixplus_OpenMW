@@ -52,10 +52,10 @@
 #define CORE_MATERIAL_OFFSET_ALPHA                    56 // u32, CORE_MATERIAL_ALPHA_* (common to all classes)
 #define CORE_MATERIAL_OFFSET_TAIL                     60 // u32, CORE_MATERIAL_TAIL_* (common to all classes)
 
-// Class 1 (translucent): bytes 0-45 are the TranslucentSurfaceMaterial record verbatim, and 46-55 are zero.
+// Class 1 (translucent): bytes 0-47 are the TranslucentSurfaceMaterial record verbatim, and 48-55 are zero.
 // Class 3 is only a fallback, for ray portals and raytraced render targets. A ray portal carries bytes 0-55 of its
 // full record verbatim, and a raytraced-render-target opaque material uses the class 0 layout.
-#define CORE_MATERIAL_TRANSLUCENT_BYTES               46
+#define CORE_MATERIAL_TRANSLUCENT_BYTES               48
 #define CORE_MATERIAL_CLASS_BYTES                     56
 
 // Alpha / surface dword (byte 56).

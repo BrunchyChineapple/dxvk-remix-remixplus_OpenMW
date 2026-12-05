@@ -1348,7 +1348,8 @@ struct RtTranslucentSurfaceMaterial {
     bool isThinWalled, float thinWallThickness, bool useDiffuseLayer, uint32_t samplerIndex,
     uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID, uint8_t openPbrTransmissionMode = 0,
     float openPbrTransmissionRoughness = 0.0f,
-    const Vector3& openPbrTransmissionScatter = Vector3(0.0f), float openPbrTransmissionAnisotropy = 0.0f) :
+    const Vector3& openPbrTransmissionScatter = Vector3(0.0f), float openPbrTransmissionAnisotropy = 0.0f,
+    float openPbrSpecularAnisotropy = 0.0f) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
@@ -1359,7 +1360,8 @@ struct RtTranslucentSurfaceMaterial {
       ? openPbrTransmissionRoughness : 0.0f)),
     m_emissiveIntensity(emissiveIntensity), m_emissiveColorConstant(emissiveColorConstant),
     m_isThinWalled(isThinWalled), m_thinWallThickness(thinWallThickness), m_useDiffuseLayer(useDiffuseLayer), m_samplerIndex(samplerIndex),
-    m_samplerFeedbackStamp(samplerFeedbackStamp)
+    m_samplerFeedbackStamp(samplerFeedbackStamp),
+    m_packedSpecularAnisotropy(m_packedTransmissionRoughness ? glm::packHalf1x16(openPbrSpecularAnisotropy) : 0)
   {
     if (openPbrTransmissionMode == 1 && !isThinWalled) {
       m_packedScatter[0] = glm::packHalf1x16(openPbrTransmissionScatter.x);
@@ -1438,8 +1440,11 @@ struct RtTranslucentSurfaceMaterial {
       writeGPUHelper(data, offset, parameter);
     }
 
-    // data[23 - 31]
-    writeGPUPadding<18>(data, offset);
+    // data[23]: OpenPBR surface anisotropy
+    writeGPUHelper(data, offset, m_packedSpecularAnisotropy);
+
+    // data[24 - 31]
+    writeGPUPadding<16>(data, offset);
 
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
@@ -1520,6 +1525,9 @@ private:
       m_cachedHash = XXH64(&m_openPbrTransmissionMode, sizeof(m_openPbrTransmissionMode), m_cachedHash);
       if (m_packedTransmissionRoughness) {
         m_cachedHash = XXH64(&m_packedTransmissionRoughness, sizeof(m_packedTransmissionRoughness), m_cachedHash);
+        if (m_packedSpecularAnisotropy) {
+          m_cachedHash = XXH64(&m_packedSpecularAnisotropy, sizeof(m_packedSpecularAnisotropy), m_cachedHash);
+        }
       }
       if (hasVolumeScattering()) {
         m_cachedHash = XXH64(m_packedScatter, sizeof(m_packedScatter), m_cachedHash);
@@ -1573,6 +1581,7 @@ private:
   float m_cachedTransmittanceMeasurementDistanceOrThickness;
   float m_cachedEmissiveIntensity;
   uint16_t m_packedScatter[4] = {};
+  uint16_t m_packedSpecularAnisotropy;
 };
 
 struct RtRayPortalSurfaceMaterial {

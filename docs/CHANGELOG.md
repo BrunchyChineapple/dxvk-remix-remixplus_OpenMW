@@ -30,6 +30,11 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR directional rough glass
+
+The rough solid-glass interface can author a GGX tangent to bitangent anisotropy.
+- Options. Per-material specular roughness anisotropy defaults to zero.
+
 ### OpenPBR opaque anisotropy, thin film and subsurface
 
 Opaque USD replacements can author the OpenPBR GGX anisotropy mapping, weighted iridescence and

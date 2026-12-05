@@ -761,12 +761,14 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       static const pxr::TfToken kIor("inputs:openpbr_specular_ior");
       static const pxr::TfToken kThinWalled("inputs:openpbr_geometry_thin_walled");
       static const pxr::TfToken kRoughness("inputs:openpbr_specular_roughness");
+      static const pxr::TfToken kSpecularAnisotropy("inputs:openpbr_specular_roughness_anisotropy");
       static const pxr::TfToken kScatter("inputs:openpbr_transmission_scatter");
       static const pxr::TfToken kAnisotropy("inputs:openpbr_transmission_scatter_anisotropy");
       float depthCm = 0.0f;
       pxr::GfVec3f color(1.0f);
       float ior = 1.5f;
       float roughness = 0.0f;
+      float specularAnisotropy = 0.0f;
       pxr::GfVec3f scatter(0.0f);
       float anisotropy = 0.0f;
       bool thinWalled = false;
@@ -775,6 +777,7 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       shader.GetAttribute(kIor).Get(&ior);
       shader.GetAttribute(kThinWalled).Get(&thinWalled);
       shader.GetAttribute(kRoughness).Get(&roughness);
+      shader.GetAttribute(kSpecularAnisotropy).Get(&specularAnisotropy);
       shader.GetAttribute(kScatter).Get(&scatter);
       shader.GetAttribute(kAnisotropy).Get(&anisotropy);
 
@@ -795,6 +798,9 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       material.setEnableDiffuseLayer(false);
       material.setOpenPbrTransmissionMode(thinWalled || hasVolume ? 1u : 2u);
       material.setOpenPbrTransmissionRoughness(thinWalled ? 0.0f : finiteOr(roughness, 0.0f));
+      if (material.getOpenPbrTransmissionRoughness() > 0.0f) {
+        material.setOpenPbrTransmissionSpecularAnisotropy(finiteOr(specularAnisotropy, 0.0f));
+      }
       if (hasVolume) {
         const Vector3 scattering(finiteOr(scatter[0], 0.0f), finiteOr(scatter[1], 0.0f), finiteOr(scatter[2], 0.0f));
         material.setOpenPbrTransmissionScatter(scattering);

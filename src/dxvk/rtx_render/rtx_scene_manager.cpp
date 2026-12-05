@@ -2681,7 +2681,8 @@ namespace dxvk {
       static_cast<uint8_t>(transmissionMode),
       translucentMaterialData.getOpenPbrTransmissionRoughness(),
       translucentMaterialData.getOpenPbrTransmissionScatter(),
-      translucentMaterialData.getOpenPbrTransmissionAnisotropy()
+      translucentMaterialData.getOpenPbrTransmissionAnisotropy(),
+      translucentMaterialData.getOpenPbrTransmissionSpecularAnisotropy()
     };
   }
 

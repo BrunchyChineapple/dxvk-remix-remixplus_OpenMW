@@ -163,7 +163,8 @@
   X(OpenPbrTransmissionMode,        unused_in_usd_openpbr_mode,    uint32_t,  0u,    2u,    0u) \
   X(OpenPbrTransmissionRoughness,  unused_in_usd_openpbr_roughness, float,   0.f,   1.f,   0.f) \
   X(OpenPbrTransmissionScatter,    unused_in_usd_openpbr_scatter, Vector3, Vector3(0.f), Vector3(1.f), Vector3(0.f)) \
-  X(OpenPbrTransmissionAnisotropy, unused_in_usd_openpbr_scatter_g, float, -0.99f, 0.99f, 0.f)
+  X(OpenPbrTransmissionAnisotropy, unused_in_usd_openpbr_scatter_g, float, -0.99f, 0.99f, 0.f) \
+  X(OpenPbrTransmissionSpecularAnisotropy, unused_in_usd_openpbr_specular_anisotropy, float, 0.f, 1.f, 0.f)
 
 #define LIST_TRANSLUCENT_MATERIAL_PARAMS(X)\
   LIST_TRANSLUCENT_MATERIAL_TEXTURES(X) \

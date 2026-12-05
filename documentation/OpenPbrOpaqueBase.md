@@ -70,6 +70,7 @@ Intermediate weights currently use the existing material and emit an import warn
 | inputs:openpbr_transmission_depth | 0 | Length in centimeters for the transmission color of a closed volume. Remix converts it using the scene scale. |
 | inputs:openpbr_transmission_scatter | (0, 0, 0) | RGB scattering per reference depth through a closed medium. |
 | inputs:openpbr_transmission_scatter_anisotropy | 0 | Phase anisotropy, clamped to -0.99 to 0.99. Positive values favor forward scattering. |
+| inputs:openpbr_specular_roughness_anisotropy | 0 | Directional GGX stretch from 0 to 1 for rough solid glass. |
 | inputs:openpbr_specular_roughness | 0 | Isotropic roughness from 0 to 1 for solid glass. |
 | inputs:openpbr_specular_ior | 1.5 | Dielectric index of refraction, clamped to the supported range of 1 to 3. |
 | inputs:openpbr_geometry_thin_walled | false | Treat a pane as a thin sheet and use its color at normal incidence. |

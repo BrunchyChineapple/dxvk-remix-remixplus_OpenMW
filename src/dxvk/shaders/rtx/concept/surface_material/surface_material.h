@@ -152,9 +152,11 @@ struct TranslucentSurfaceMaterial
   // 19-22: OpenPBR bulk scattering and phase anisotropy
   f16vec3 volumeScatter;
   float16_t volumeScatterAnisotropy;
+  // 23: OpenPBR surface anisotropy
+  float16_t specularAnisotropy;
 
   // padding (to keep size matching with MemoryPolymorphicSurfaceMaterial)
-  uint16_t data[9];
+  uint16_t data[8];
 };
 
 struct RayPortalSurfaceMaterial
@@ -249,6 +251,7 @@ struct TranslucentSurfaceMaterialInteraction
 {
   vec3 shadingNormal;
   float perceptualRoughness;
+  float specularAnisotropy;
   float normalDetail; // 1.0 - dot(shadingNormal, interpolatedNormal)
 
   float baseReflectivity;

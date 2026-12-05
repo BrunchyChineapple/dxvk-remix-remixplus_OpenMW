@@ -615,7 +615,8 @@ namespace {
           src.getOpenPbrTransmissionMode(),
           src.getOpenPbrTransmissionRoughness(),
           src.getOpenPbrTransmissionScatter(),
-          src.getOpenPbrTransmissionAnisotropy()
+          src.getOpenPbrTransmissionAnisotropy(),
+          src.getOpenPbrTransmissionSpecularAnisotropy()
         } };
       }
       case MaterialDataType::RayPortal:
@@ -759,6 +760,7 @@ namespace {
           0u, // OpenPBR transmission is authored in USD.
           0.0f,
           Vector3(0.0f),
+          0.0f,
           0.0f,
         } };
       }
