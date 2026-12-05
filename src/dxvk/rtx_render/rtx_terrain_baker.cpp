@@ -566,7 +566,7 @@ namespace dxvk {
       Vector2(0.f), // TextureOffset
       0.f, // TextureRotation
       0.f, 0.f, 0.f, 0.5f, // OpenPBR coat and fuzz
-      -1.f, 0.f, 1.38f, 0.f // OpenPBR anisotropy, thin film and subsurface
+      -1.f, 0.f, 1.4f, 0.f // OpenPBR anisotropy, thin film and subsurface
     ));
 
     m_hasInitializedMaterialDataThisFrame = true;
