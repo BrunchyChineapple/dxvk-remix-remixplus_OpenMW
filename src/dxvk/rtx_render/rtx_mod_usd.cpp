@@ -32,6 +32,7 @@
 #include "rtx_mod_usd.h"
 #include "rtx_asset_replacer.h"
 #include "../../lssusd/curve_utils.h"
+#include "../../util/util_color.h"
 
 #include "dxvk_device.h"
 #include "dxvk_context.h"
@@ -369,9 +370,26 @@ XXH64_hash_t getLightHash(const pxr::UsdPrim& prim) {
   return getNamedHash(prim.GetName().GetString(), prefix, len);
 }
 
-// Finds the Shader prim used by a Material prim: prefers a direct child named "Shader",
-// falling back to the first UsdShadeShader-typed child.
+bool isNativeOpenPbrShader(const pxr::UsdShadeShader& shader) {
+  static const pxr::TfToken kOpenPbr("ND_open_pbr_surface_surfaceshader");
+  pxr::TfToken shaderId;
+  return shader && shader.GetIdAttr().Get(&shaderId) && shaderId == kOpenPbr;
+}
+
+// Resolve explicit native OpenPBR outputs on materials without a Remix MDL output.
 pxr::UsdPrim findMaterialShader(const pxr::UsdPrim& matPrim) {
+  static const pxr::TfToken kMaterialX("mtlx");
+  static const pxr::TfToken kMdl("mdl");
+  static const pxr::TfTokenVector kMaterialXContexts { kMaterialX };
+  const pxr::UsdShadeMaterial material(matPrim);
+  if (material && !material.GetSurfaceOutput(kMdl) &&
+      (material.GetSurfaceOutput(kMaterialX) || material.GetSurfaceOutput())) {
+    const auto source = material.ComputeSurfaceSource(kMaterialXContexts);
+    if (isNativeOpenPbrShader(source)) {
+      return source.GetPrim();
+    }
+  }
+
   static const pxr::TfToken kShaderToken("Shader");
   pxr::UsdPrim shader = matPrim.GetChild(kShaderToken);
   if (!shader.IsValid() || !shader.IsA<pxr::UsdShadeShader>()) {
@@ -751,9 +769,27 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     return getTexture(args, shader, name, preloadTextures);
   };
 
+  const pxr::UsdShadeShader shaderSchema(shader);
+  const bool nativeOpenPbr = isNativeOpenPbrShader(shaderSchema);
+  if (nativeOpenPbr) {
+    for (const auto& input : shaderSchema.GetInputs()) {
+      if (input.HasConnectedSource()) {
+        Logger::warn(str::format("Remix reads authored constants on OpenPBR Surface and skips connected inputs on ",
+          shader.GetPath().GetString()));
+        break;
+      }
+    }
+  }
+  const auto getOpenPbrAttribute = [&](const pxr::TfToken& name) {
+    if (!nativeOpenPbr) {
+      return shader.GetAttribute(name);
+    }
+    constexpr size_t prefixLength = sizeof("inputs:openpbr_") - 1;
+    return shader.GetAttribute(pxr::TfToken(str::format("inputs:", name.GetText() + prefixLength)));
+  };
   static const pxr::TfToken kTransmissionWeight("inputs:openpbr_transmission_weight");
   float transmissionWeight = 0.0f;
-  const bool authoredTransmission = shader.GetAttribute(kTransmissionWeight).Get(&transmissionWeight);
+  const bool authoredTransmission = getOpenPbrAttribute(kTransmissionWeight).Get(&transmissionWeight);
   if (materialType != RtSurfaceMaterialType::RayPortal && authoredTransmission && transmissionWeight > 0.0f) {
     if (transmissionWeight == 1.0f) {
       static const pxr::TfToken kDepth("inputs:openpbr_transmission_depth");
@@ -767,19 +803,19 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       float depthCm = 0.0f;
       pxr::GfVec3f color(1.0f);
       float ior = 1.5f;
-      float roughness = 0.0f;
+      float roughness = nativeOpenPbr ? 0.3f : 0.0f;
       float specularAnisotropy = 0.0f;
       pxr::GfVec3f scatter(0.0f);
       float anisotropy = 0.0f;
       bool thinWalled = false;
-      shader.GetAttribute(kDepth).Get(&depthCm);
-      shader.GetAttribute(kColor).Get(&color);
-      shader.GetAttribute(kIor).Get(&ior);
-      shader.GetAttribute(kThinWalled).Get(&thinWalled);
-      shader.GetAttribute(kRoughness).Get(&roughness);
-      shader.GetAttribute(kSpecularAnisotropy).Get(&specularAnisotropy);
-      shader.GetAttribute(kScatter).Get(&scatter);
-      shader.GetAttribute(kAnisotropy).Get(&anisotropy);
+      getOpenPbrAttribute(kDepth).Get(&depthCm);
+      getOpenPbrAttribute(kColor).Get(&color);
+      getOpenPbrAttribute(kIor).Get(&ior);
+      getOpenPbrAttribute(kThinWalled).Get(&thinWalled);
+      getOpenPbrAttribute(kRoughness).Get(&roughness);
+      getOpenPbrAttribute(kSpecularAnisotropy).Get(&specularAnisotropy);
+      getOpenPbrAttribute(kScatter).Get(&scatter);
+      getOpenPbrAttribute(kAnisotropy).Get(&anisotropy);
 
       const bool hasVolume = !thinWalled && std::isfinite(depthCm) && depthCm > 0.0f;
       const auto finiteOr = [](float value, float fallback) {
@@ -817,10 +853,45 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
   switch (materialType) {
   case RtSurfaceMaterialType::Opaque: {
     auto material = OpaqueMaterialData::deserialize(getTextureFunctor, shader);
+    if (nativeOpenPbr) {
+      static const pxr::TfToken kBaseWeight("inputs:base_weight");
+      static const pxr::TfToken kBaseColor("inputs:base_color");
+      static const pxr::TfToken kBaseMetalness("inputs:base_metalness");
+      static const pxr::TfToken kSpecularRoughness("inputs:specular_roughness");
+      float weight = 1.0f;
+      pxr::GfVec3f color(0.8f);
+      float metalness = 0.0f;
+      float roughness = 0.3f;
+      shader.GetAttribute(kBaseWeight).Get(&weight);
+      shader.GetAttribute(kBaseColor).Get(&color);
+      shader.GetAttribute(kBaseMetalness).Get(&metalness);
+      shader.GetAttribute(kSpecularRoughness).Get(&roughness);
+      weight = std::isfinite(weight) ? std::clamp(weight, 0.0f, 1.0f) : 1.0f;
+      for (size_t channel = 0; channel < 3; ++channel) {
+        color[channel] = std::isfinite(color[channel]) ? std::clamp(color[channel], 0.0f, 1.0f) : 0.8f;
+      }
+      material.setAlbedoConstant(sRGBLinearToGamma(Vector3(color[0], color[1], color[2]) * weight));
+      material.setMetallicConstant(std::isfinite(metalness) ? metalness : 0.0f);
+      material.setRoughnessConstant(std::isfinite(roughness) ? roughness : 0.3f);
+
+      const auto readLayer = [&](const pxr::TfToken& legacyName, float fallback) {
+        float value = fallback;
+        getOpenPbrAttribute(legacyName).Get(&value);
+        return std::isfinite(value) ? value : fallback;
+      };
+      material.setOpenPbrCoatWeight(readLayer(OpaqueMaterialData::getOpenPbrCoatWeightToken(), 0.0f));
+      material.setOpenPbrCoatRoughness(readLayer(OpaqueMaterialData::getOpenPbrCoatRoughnessToken(), 0.0f));
+      material.setOpenPbrFuzzWeight(readLayer(OpaqueMaterialData::getOpenPbrFuzzWeightToken(), 0.0f));
+      material.setOpenPbrFuzzRoughness(readLayer(OpaqueMaterialData::getOpenPbrFuzzRoughnessToken(), 0.5f));
+      material.setOpenPbrSpecularAnisotropy(readLayer(OpaqueMaterialData::getOpenPbrSpecularAnisotropyToken(), 0.0f));
+      material.setOpenPbrThinFilmWeight(readLayer(OpaqueMaterialData::getOpenPbrThinFilmWeightToken(), 0.0f));
+      material.setOpenPbrThinFilmIor(readLayer(OpaqueMaterialData::getOpenPbrThinFilmIorToken(), 1.4f));
+      material.setOpenPbrSubsurfaceWeight(readLayer(OpaqueMaterialData::getOpenPbrSubsurfaceWeightToken(), 0.0f));
+    }
     if (material.getOpenPbrThinFilmWeight() > 0.0f) {
       static const pxr::TfToken kThickness("inputs:openpbr_thin_film_thickness");
       float thickness = 0.5f;
-      shader.GetAttribute(kThickness).Get(&thickness);
+      getOpenPbrAttribute(kThickness).Get(&thickness);
       if (std::isfinite(thickness) && thickness > 0.0f) {
         material.setEnableThinFilm(true);
         material.setAlphaIsThinFilmThickness(false);
@@ -839,10 +910,10 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       pxr::GfVec3f scale(1.0f, 0.5f, 0.25f);
       float radius = 1.0f;
       float anisotropy = 0.0f;
-      shader.GetAttribute(kColor).Get(&color);
-      shader.GetAttribute(kRadius).Get(&radius);
-      shader.GetAttribute(kRadiusScale).Get(&scale);
-      shader.GetAttribute(kAnisotropy).Get(&anisotropy);
+      getOpenPbrAttribute(kColor).Get(&color);
+      getOpenPbrAttribute(kRadius).Get(&radius);
+      getOpenPbrAttribute(kRadiusScale).Get(&scale);
+      getOpenPbrAttribute(kAnisotropy).Get(&anisotropy);
       for (size_t i = 0; i < 3; ++i) {
         color[i] = std::isfinite(color[i]) ? std::clamp(color[i], 0.0f, 1.0f) : 0.8f;
         scale[i] = std::isfinite(scale[i]) ? std::clamp(scale[i], 0.0f, 1.0f) : 1.0f;

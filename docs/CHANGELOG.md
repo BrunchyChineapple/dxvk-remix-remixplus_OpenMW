@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR Surface constants from USD
+
+Recognize MaterialX OpenPBR Surface shader IDs and map supported authored constants to the renderer.
+
+- [USD OpenPBR Surface nodes](../documentation/OpenPbrOpaqueBase.md#usd-openpbr-surface-nodes)
+
 ### OpenPBR rough sheets
 
 Thin OpenPBR glass can use a rough reflection and transmission lobe while preserving the active path medium.

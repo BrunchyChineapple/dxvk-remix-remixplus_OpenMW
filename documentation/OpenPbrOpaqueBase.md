@@ -98,3 +98,15 @@ solver. The medium state represents one closed volume at a time.
 
 Dispersion, weighted opaque-to-translucent mixtures, and stacking coat and fuzz over transmission
 require separate integration.
+
+### USD OpenPBR Surface nodes
+
+A USD material can connect its MaterialX or universal surface output to a shader with
+`info:id = "ND_open_pbr_surface_surfaceshader"`. The runtime reads authored constant values using
+MaterialX input names, such as `inputs:base_color` and `inputs:transmission_weight`. Interpret
+base color as linear RGB. A material with a Remix MDL surface output keeps its existing import path.
+
+This path reads base weight, color, metalness and specular roughness, along with the coat, fuzz,
+anisotropy, thin film, subsurface and transmission parameters described above. Opaque IOR and
+diffuse roughness keep their profile controls. Connected inputs, standalone MaterialX documents
+and additional MaterialX nodes require graph support.
