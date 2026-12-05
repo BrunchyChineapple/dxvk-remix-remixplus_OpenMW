@@ -70,30 +70,31 @@ Intermediate weights currently use the existing material and emit an import warn
 | inputs:openpbr_transmission_depth | 0 | Length in centimeters for the transmission color of a closed volume. Remix converts it using the scene scale. |
 | inputs:openpbr_transmission_scatter | (0, 0, 0) | RGB scattering per reference depth through a closed medium. |
 | inputs:openpbr_transmission_scatter_anisotropy | 0 | Phase anisotropy, clamped to -0.99 to 0.99. Positive values favor forward scattering. |
-| inputs:openpbr_specular_roughness_anisotropy | 0 | Directional GGX stretch from 0 to 1 for rough solid glass. |
-| inputs:openpbr_specular_roughness | 0 | Isotropic roughness from 0 to 1 for solid glass. |
+| inputs:openpbr_specular_roughness_anisotropy | 0 | Directional GGX stretch from 0 to 1 for rough glass. |
+| inputs:openpbr_specular_roughness | 0 | Perceptual roughness from 0 to 1. |
 | inputs:openpbr_specular_ior | 1.5 | Dielectric index of refraction, clamped to the supported range of 1 to 3. |
 | inputs:openpbr_geometry_thin_walled | false | Treat a pane as a thin sheet and use its color at normal incidence. |
 
 Closed volumes with positive depth use Beer–Lambert absorption. Zero depth tints each refraction event and
-leaves the interior clear. Thin sheets use angle-dependent absorption and the two dielectric interfaces while
-preserving the net ray direction. They also transmit colored light in the thin-surface visibility pass.
+leaves the interior clear. Thin sheets use angle-dependent absorption across two dielectric interfaces.
+They also transmit colored light in the thin-surface visibility pass.
 
-A positive roughness on solid glass uses the same isotropic GGX distribution for reflection and refraction.
+A positive roughness on solid glass uses the same GGX distribution for reflection and refraction.
 The material samples a visible facet before evaluating dielectric Fresnel, so total internal reflection
-follows the sampled facet. Smooth glass uses the ideal reflection and refraction paths. Thin sheets use
-the smooth two-interface model.
+follows the sampled facet. Smooth sheets preserve the net ray direction. A positive sheet roughness approximates
+directional spread with a mirrored GGX lobe and an IOR-dependent width, using the two-interface series at the
+macroscopic incidence angle. Sheet transmission leaves the current volume unchanged.
 
 For cloudy glass, use solid geometry, a positive transmission depth, and a positive RGB scattering value.
 Volume scattering samples collisions inside the glass and uses a Henyey–Greenstein phase function.
 The reference depth scales both extinction and scattering. The renderer applies the OpenPBR gray offset
 when calculating absorption would otherwise give a negative channel. Surface roughness only controls
-the dielectric interface. A zero transmission depth uses interface tint, and thin sheets retain their smooth
-sheet model.
+the dielectric interface. A zero transmission depth uses interface tint on solid glass. Thin sheets use
+their authored transmission color at normal incidence.
 
 Volume collisions share the path tracer’s indirect bounce budget. This implementation samples the phase
 function to find light through subsequent path segments. It has no separate volume light sampling or caustic
 solver. The medium state represents one closed volume at a time.
 
-Rough thin sheets, specular anisotropy, dispersion, weighted opaque-to-translucent mixtures, and stacking
-coat and fuzz over transmission require separate integration.
+Dispersion, weighted opaque-to-translucent mixtures, and stacking coat and fuzz over transmission
+require separate integration.

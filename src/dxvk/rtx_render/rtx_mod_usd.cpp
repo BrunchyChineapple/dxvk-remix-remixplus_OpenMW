@@ -797,7 +797,7 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
         ? depthCm * (RtxOptions::getMeterToWorldUnitScale() / 100.0f) : 1.0f);
       material.setEnableDiffuseLayer(false);
       material.setOpenPbrTransmissionMode(thinWalled || hasVolume ? 1u : 2u);
-      material.setOpenPbrTransmissionRoughness(thinWalled ? 0.0f : finiteOr(roughness, 0.0f));
+      material.setOpenPbrTransmissionRoughness(finiteOr(roughness, 0.0f));
       if (material.getOpenPbrTransmissionRoughness() > 0.0f) {
         material.setOpenPbrTransmissionSpecularAnisotropy(finiteOr(specularAnisotropy, 0.0f));
       }

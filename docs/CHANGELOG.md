@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR rough sheets
+
+Thin OpenPBR glass can use a rough reflection and transmission lobe while preserving the active path medium.
+
+- [OpenPBR transmission authoring](../documentation/OpenPbrOpaqueBase.md#absorbing-transmission)
+
 ### OpenPBR directional rough glass
 
 The rough solid-glass interface can author a GGX tangent to bitangent anisotropy.

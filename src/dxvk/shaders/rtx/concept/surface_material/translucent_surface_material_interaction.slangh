@@ -745,7 +745,7 @@ SurfaceMaterialInteractionSample translucentSurfaceMaterialInteractionCalcSpecul
   return materialSample;
 }
 
-// Samples a solid dielectric interface using Smith GGX visible normals.
+// Samples glass using Smith GGX visible normals.
 void translucentSurfaceMaterialInteractionCalcRoughSample(
   TranslucentSurfaceMaterialInteraction material,
   float lobeRandom, inout RNG randomState,
@@ -771,8 +771,33 @@ void translucentSurfaceMaterialInteractionCalcRoughSample(
   vec3 bitangent;
   calcOrthonormalBasis(normal, tangent, bitangent);
   const vec3 localView = vec3(dot(view, tangent), dot(view, bitangent), cosView);
+  const bool thinWalled = translucentSurfaceMaterialInteractionIsThinWalled(material);
+  bool reflection = false;
+  float perceptualRoughness = material.perceptualRoughness;
+  vec3 sheetThroughput = vec3(0.0f);
+  if (thinWalled) {
+    // Approximate the sheet's internal bounces at the macroscopic incidence angle.
+    const float outsideEta = rcp(material.refractiveIndex);
+    const float cosInside = sqrt(max(1.0f - square(outsideEta) * (1.0f - square(cosView)), materialEpsilon));
+    const float interfaceFresnel = evalOpenPbrTransmissionFresnel(outsideEta, cosView);
+    const float distance = translucentSurfaceMaterialInteractionGetThinWallThickness(material) / cosInside;
+    const vec3 extinction = transmittanceToAttenuationCoefficient(material.transmittanceColor, 1.0f);
+    const vec3 attenuation = evalBeerLambertAttenuation(extinction, distance);
+    const vec3 reflected = evalThinReflectionGeometricSeriesThroughput(interfaceFresnel, interfaceFresnel, attenuation);
+    const vec3 transmitted = evalThinTransmissionGeometricSeriesThroughput(interfaceFresnel, interfaceFresnel, attenuation);
+    const float reflectionWeight = calcBt709Luminance(reflected);
+    const float transmissionWeight = calcBt709Luminance(transmitted);
+    const float reflectionProbability = reflectionWeight / max(reflectionWeight + transmissionWeight, materialEpsilon);
+    reflection = lobeRandom < reflectionProbability;
+    lobe.pdf = reflection ? reflectionProbability : 1.0f - reflectionProbability;
+    sheetThroughput = reflection ? reflected : transmitted;
+    if (!reflection) {
+      // Match the width of two rough sheet interfaces using Burley's IOR scaling.
+      perceptualRoughness = saturate(perceptualRoughness * (0.65f * material.refractiveIndex - 0.35f));
+    }
+  }
   const float axisRatio = 1.0f - material.specularAnisotropy;
-  const float alphaX = square(material.perceptualRoughness) * sqrt(2.0f / (1.0f + axisRatio * axisRatio));
+  const float alphaX = square(perceptualRoughness) * sqrt(2.0f / (1.0f + axisRatio * axisRatio));
   const vec2 roughness = max(vec2(alphaX, axisRatio * alphaX), vec2(0.001f));
   const float u = getNextSampleBlueNoise(randomState);
   const float v = getNextSampleBlueNoise(randomState);
@@ -783,9 +808,14 @@ void translucentSurfaceMaterialInteractionCalcRoughSample(
   }
 
   const float eta = insideMedium ? material.refractiveIndex : rcp(material.refractiveIndex);
-  const float fresnel = evalOpenPbrTransmissionFresnel(eta, viewDotFacet);
-  const bool reflection = fresnel >= 1.0f || lobeRandom < fresnel;
-  const vec3 localLight = reflection ? reflect(-localView, facet) : refract(-localView, facet, eta);
+  const vec3 reflectedLight = reflect(-localView, facet);
+  if (!thinWalled) {
+    const float fresnel = evalOpenPbrTransmissionFresnel(eta, viewDotFacet);
+    reflection = fresnel >= 1.0f || lobeRandom < fresnel;
+    lobe.pdf = reflection ? fresnel : 1.0f - fresnel;
+  }
+  // The transmitted sheet lobe is the reflected direction mirrored through the hit point.
+  const vec3 localLight = reflection ? reflectedLight : (thinWalled ? -reflectedLight : refract(-localView, facet, eta));
   const float cosLight = reflection ? localLight.z : -localLight.z;
   if (cosLight <= 0.0f) {
     return;
@@ -796,7 +826,7 @@ void translucentSurfaceMaterialInteractionCalcRoughSample(
   // Convert the visible-normal density to a direction density with the refraction Jacobian.
   const float lightDotFacet = dot(localLight, facet);
   const float refractionDenominator = eta * viewDotFacet + lightDotFacet;
-  const float directionJacobian = reflection
+  const float directionJacobian = reflection || thinWalled
     ? rcp(4.0f * viewDotFacet)
     : abs(lightDotFacet) / max(refractionDenominator * refractionDenominator, 1e-10f);
   const float masking = evalGGXShadowing(roughness, localView.x, localView.y, cosView);
@@ -804,16 +834,17 @@ void translucentSurfaceMaterialInteractionCalcRoughSample(
     roughness, localLight.x, localView.x, localLight.y, localView.y, cosLight, cosView);
 
   lobe.lobe = reflection ? translucentLobeTypeSpecularReflection : translucentLobeTypeSpecularTransmission;
-  lobe.pdf = reflection ? fresnel : 1.0f - fresnel;
   materialSample.inputDirection = tangent * localLight.x + bitangent * localLight.y + normal * localLight.z;
-  materialSample.throughput = vec3(lobe.pdf * saturate(shadowingMasking / max(masking, materialEpsilon)));
+  const vec3 lobeThroughput = thinWalled ? sheetThroughput : vec3(lobe.pdf);
+  materialSample.throughput = lobeThroughput * saturate(shadowingMasking / max(masking, materialEpsilon));
   materialSample.solidAnglePdf = normalPdf * directionJacobian;
 
   if (!reflection) {
     if ((material.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT) != 0) {
       materialSample.throughput *= material.transmittanceColor;
     }
-    insideMedium = !insideMedium;
+    if (!thinWalled)
+      insideMedium = !insideMedium;
     penetrateSurface = true;
   }
 }
