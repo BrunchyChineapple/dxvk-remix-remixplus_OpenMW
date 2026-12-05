@@ -21,6 +21,8 @@
 */
 #pragma once
 
+#include <bitset>
+
 #include <string_view>
 
 #include "../../lssusd/mdl_helpers.h"
@@ -209,19 +211,18 @@ constexpr bool isHashedOnlyWhenSet(std::string_view name) {
 #define WRITE_CONSTANT_MEMBER_FUNC(name, usd_attr, type, minVal, maxVal, defaultVal) \
       type& get##name() { return m_##name; } \
       const type& get##name() const { return m_##name; } \
-      void set##name(const type value) { m_##name = value; m_dirty.set(DirtyFlags::k_##name); sanitizeData(); updateCachedHash(); } \
+      void set##name(const type value) { m_##name = value; m_dirty.set(size_t(DirtyFlags::k_##name)); sanitizeData(); updateCachedHash(); } \
       static pxr::TfToken get##name##Token() { return pxr::TfToken("inputs:"#usd_attr); }
 
 #define WRITE_TEXTURE_MEMBER_FUNC(name, usd_attr, type, minVal, maxVal, defaultVal) \
       type& get##name() { return m_##name; } \
       const type& get##name() const { return m_##name; } \
-      void set##name(const type value) { m_##name = value; m_dirty.set(DirtyFlags::k_##name); sanitizeData(); updateCachedHash(); } \
+      void set##name(const type value) { m_##name = value; m_dirty.set(size_t(DirtyFlags::k_##name)); sanitizeData(); updateCachedHash(); } \
       static pxr::TfToken get##name##Token() { return pxr::TfToken("inputs:"#usd_attr); }
 
 #define WRITE_CONSTANT_DESERIALIZER(name, usd_attr, type, minVal, maxVal, defaultVal) \
       if(shader.HasAttribute(get##name##Token())) { \
-        static_assert(uint64_t(DirtyFlags::k_##name) < 64); \
-        target.m_dirty.set(DirtyFlags::k_##name); \
+        target.m_dirty.set(size_t(DirtyFlags::k_##name)); \
         pxr::VtValue val; \
         shader.GetAttribute(get##name##Token()).Get(&val); \
         if(!val.IsEmpty()) \
@@ -230,13 +231,12 @@ constexpr bool isHashedOnlyWhenSet(std::string_view name) {
 
 #define WRITE_TEXTURE_DESERIALIZER(name, usd_attr, type, minVal, maxVal, defaultVal) \
       if(shader.HasAttribute(get##name##Token())) { \
-        static_assert(uint64_t(DirtyFlags::k_##name) < 64); \
-        target.m_dirty.set(DirtyFlags::k_##name); \
+        target.m_dirty.set(size_t(DirtyFlags::k_##name)); \
         target.m_##name = TextureRef(getTexture(shader, get##name##Token())); \
       }
 
 #define WRITE_PARAMETER_MERGE(name, usd_attr, type, minVal, maxVal, defaultVal) \
-      if(!m_dirty.test(DirtyFlags::k_##name)) { \
+      if(!m_dirty.test(size_t(DirtyFlags::k_##name))) { \
         m_##name = input.m_##name; \
       }
 
@@ -330,8 +330,8 @@ private:                                                                        
     constexpr Ranges ranges = {};                                                                    \
     X_CONSTANTS(WRITE_CONSTANT_SANITIZATION)                                                         \
     /* This matches the behavior of materials in toolkit */                                          \
-    if (m_dirty.test(DirtyFlags::k_EnableEmission)) {                                                \
-      m_dirty.set(DirtyFlags::k_EmissiveIntensity);                                                  \
+    if (m_dirty.test(size_t(DirtyFlags::k_EnableEmission))) {                                                \
+      m_dirty.set(size_t(DirtyFlags::k_EmissiveIntensity));                                                  \
     }                                                                                                \
   }                                                                                                  \
                                                                                                      \
@@ -344,11 +344,13 @@ private:                                                                        
                                                                                                      \
   X_PARAMS(WRITE_PARAMETER_MEMBERS)                                                                  \
                                                                                                      \
-  enum class DirtyFlags : uint64_t {                                                                 \
-    X_PARAMS(WRITE_DIRTY_FLAGS)                                                                      \
-  };                                                                                                 \
-                                                                                                     \
-  Flags<DirtyFlags> m_dirty { 0 };                                                                   \
+  enum class DirtyFlags : uint64_t {                                                            \
+    X_PARAMS(WRITE_DIRTY_FLAGS)                                                                 \
+    kCount                                                                                      \
+  };                                                                                            \
+  static constexpr size_t kDirtyFlagCount = size_t(DirtyFlags::kCount);                         \
+  static constexpr size_t kDirtyStorageBits = ((kDirtyFlagCount + 63) / 64) * 64;               \
+  std::bitset<kDirtyStorageBits> m_dirty { 0 };                                                 \
   XXH64_hash_t m_cachedHash { 0 };                                                                   \
   Rc<DxvkSampler> m_samplerOverride = nullptr;                                                       \
   bool m_ignoreAlphaChannelOverride = false;                                                         \
