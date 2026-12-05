@@ -59,6 +59,46 @@ float evalOpenPbrTransmissionFresnel(float eta, float cosIncident)
   return 0.5f * (s * s + p * p);
 }
 
+// Samples an RGB mixture of exponential free-flight distributions.
+bool sampleOpenPbrVolumeFlight(
+  vec3 extinction, vec3 scattering, float boundary, float channelSample, float distanceSample,
+  out float distance, out vec3 weight)
+{
+  const uint channel = min(uint(channelSample * 3.0f), 2u);
+  const float rate = extinction[channel];
+  const float range = -log(max(1.0f - distanceSample, 1e-7f));
+  distance = rate > 0.0f ? range / rate : floatMax;
+  const bool collided = distance < boundary;
+  distance = min(distance, boundary);
+
+  // The common exponential cancels in the importance weight. Factoring it out avoids underflow.
+  const float minRate = min(extinction.x, min(extinction.y, extinction.z));
+  const vec3 transmittance = exp(-(extinction - minRate) * distance);
+  const vec3 probability = collided ? transmittance * extinction : transmittance;
+  const float density = dot(probability, vec3(1.0f / 3.0f));
+  weight = (collided ? transmittance * scattering : transmittance) / max(density, 1e-20f);
+  return collided;
+}
+
+vec3 sampleOpenPbrVolumePhase(vec3 direction, float anisotropy, vec2 u, out float pdf)
+{
+  const float uniformCosine = 2.0f * u.x - 1.0f;
+  float cosTheta = uniformCosine;
+  if (abs(anisotropy) > 0.001f) {
+    const float g2 = anisotropy * anisotropy;
+    const float factor = (1.0f - g2) / (1.0f + anisotropy * uniformCosine);
+    cosTheta = clamp((1.0f + g2 - factor * factor) / (2.0f * anisotropy), -1.0f, 1.0f);
+  }
+
+  const float sinTheta = sqrt(max(1.0f - cosTheta * cosTheta, 0.0f));
+  const float phi = twoPi * u.y;
+  vec3 tangent;
+  vec3 bitangent;
+  calcOrthonormalBasis(direction, tangent, bitangent);
+  pdf = evalHenyeyGreensteinPhaseFunction(anisotropy, cosTheta);
+  return normalize(direction * cosTheta + sinTheta * (tangent * cos(phi) + bitangent * sin(phi)));
+}
+
 // Note: This function should only be called on thick translucent surfaces and must be checked in advance.
 vec3 translucentSurfaceMaterialEvalVolumeTransmittance(
   TranslucentSurfaceMaterial translucentSurfaceMaterial,

@@ -224,7 +224,7 @@ void main(uint3 threadId : SV_DispatchThreadID)
   else if (oldType == surfaceMaterialTypeTranslucent)
   {
     bool differs = false;
-    // Bytes 0-37 are copied verbatim. Bytes 38-55 are zero.
+    // Bytes 0-45 are copied verbatim. Bytes 46-55 are zero.
     for (uint b = 0; b < CORE_MATERIAL_CLASS_BYTES; b += 2)
     {
       const uint expected = b < CORE_MATERIAL_TRANSLUCENT_BYTES ? oldU16(old, b) : 0u;

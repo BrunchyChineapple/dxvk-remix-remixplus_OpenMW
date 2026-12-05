@@ -53,6 +53,8 @@ Intermediate weights currently use the existing material and emit an import warn
 | --- | --- | --- |
 | inputs:openpbr_transmission_color | (1, 1, 1) | Linear RGB transmission color. |
 | inputs:openpbr_transmission_depth | 0 | Length in centimeters for the transmission color of a closed volume. Remix converts it using the scene scale. |
+| inputs:openpbr_transmission_scatter | (0, 0, 0) | RGB scattering per reference depth through a closed medium. |
+| inputs:openpbr_transmission_scatter_anisotropy | 0 | Phase anisotropy, clamped to -0.99 to 0.99. Positive values favor forward scattering. |
 | inputs:openpbr_specular_roughness | 0 | Isotropic roughness from 0 to 1 for solid glass. |
 | inputs:openpbr_specular_ior | 1.5 | Dielectric index of refraction, clamped to the supported range of 1 to 3. |
 | inputs:openpbr_geometry_thin_walled | false | Treat a pane as a thin sheet and use its color at normal incidence. |
@@ -66,5 +68,16 @@ The material samples a visible facet before evaluating dielectric Fresnel, so to
 follows the sampled facet. Smooth glass uses the ideal reflection and refraction paths. Thin sheets use
 the smooth two-interface model.
 
-Rough thin sheets, anisotropy, volume scattering, dispersion, weighted opaque-to-translucent mixtures,
-and stacking coat and fuzz over transmission require separate integration.
+For cloudy glass, use solid geometry, a positive transmission depth, and a positive RGB scattering value.
+Volume scattering samples collisions inside the glass and uses a Henyey–Greenstein phase function.
+The reference depth scales both extinction and scattering. The renderer applies the OpenPBR gray offset
+when calculating absorption would otherwise give a negative channel. Surface roughness only controls
+the dielectric interface. A zero transmission depth uses interface tint, and thin sheets retain their smooth
+sheet model.
+
+Volume collisions share the path tracer’s indirect bounce budget. This implementation samples the phase
+function to find light through subsequent path segments. It has no separate volume light sampling or caustic
+solver. The medium state represents one closed volume at a time.
+
+Rough thin sheets, specular anisotropy, dispersion, weighted opaque-to-translucent mixtures, and stacking
+coat and fuzz over transmission require separate integration.

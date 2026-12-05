@@ -271,7 +271,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   // more derived representations (which is only done as we had space in the memory material to spare to avoid more complex GPU decoding)
   // and pass through the G-Buffer like we do for Opaque materials.
 #ifdef VISIBILITY_CORE_MATERIAL
-  // The same 36 B from the core record of the source surface, where class 1 keeps them verbatim.
+  // Recover the authored material from the translucent core record.
   const MemoryPolymorphicSurfaceMaterial memoryPolymorphicSurfaceMaterial = coreSurfaceMaterialTranslucentMemory(uint(sourceSurfaceMaterialIndex));
 #else
   const MemoryPolymorphicSurfaceMaterial memoryPolymorphicSurfaceMaterial = surfaceMaterials[uint(sourceSurfaceMaterialIndex)];
@@ -305,7 +305,8 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.emissiveRadiance = emissiveRadiance;
 
   const uint openPbrFlags = translucentSurfaceMaterial.flags &
-    (TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION | TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT);
+    (TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION | TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT |
+     TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING);
   if (openPbrFlags != 0)
   {
     // OpenPBR uses the authored linear constant in both the hit and G-buffer paths.
@@ -867,7 +868,8 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
   if (
     lobeInformation.diffuseReflectionPresent ||
     !lobeInformation.specularReflectionPresent ||
-    !lobeInformation.specularReflectionDirac
+    !lobeInformation.specularReflectionDirac ||
+    (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )
   {
     SurfaceMaterialInteractionPSRSample materialPSRSample;
@@ -1017,7 +1019,8 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
   // Note: Indicate transmission PSR should occur only if a specular transmission dirac lobe is present.
   if (
     !lobeInformation.specularTransmissionPresent ||
-    !lobeInformation.specularTransmissionDirac
+    !lobeInformation.specularTransmissionDirac ||
+    (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )
   {
     SurfaceMaterialInteractionPSRSample materialPSRSample;

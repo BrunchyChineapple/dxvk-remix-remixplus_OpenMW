@@ -58,7 +58,7 @@
 #define CORE_MATERIAL_CHECK_FIELD_ALPHA             (1u << 12) // alpha test / blend state and its derived mode
 #define CORE_MATERIAL_CHECK_FIELD_SURFACE_FLAGS     (1u << 13) // emissive, matte, animated water, material changed, ...
 #define CORE_MATERIAL_CHECK_FIELD_CLASS             (1u << 14)
-#define CORE_MATERIAL_CHECK_FIELD_TRANSLUCENT       (1u << 15) // class 1 bytes 0-37 and spare bytes
+#define CORE_MATERIAL_CHECK_FIELD_TRANSLUCENT       (1u << 15) // class 1 bytes 0-45 and spare bytes
 #define CORE_MATERIAL_CHECK_FIELD_PORTAL            (1u << 16) // ray portal bytes 0-55
 #define CORE_MATERIAL_CHECK_FIELD_CORE_EXTENSION    (1u << 17) // core side table entry contents
 #define CORE_MATERIAL_CHECK_FIELD_LEGACY            (1u << 18) // legacy record vs the Surface words

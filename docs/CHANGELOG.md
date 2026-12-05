@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR volume scattering
+
+Solid OpenPBR glass can scatter light inside the medium. The indirect path tracer samples RGB free flights and Henyey–Greenstein directions while retaining the material’s surface roughness and refraction.
+- Options. The per-material scattering inputs default to zero.
+- [OpenPBR transmission authoring](../documentation/OpenPbrOpaqueBase.md#absorbing-transmission)
+
 ### OpenPBR rough transmission
 
 Solid OpenPBR glass can author isotropic specular roughness. The same sampled GGX interface handles reflection and refraction, with material absorption in the volume.

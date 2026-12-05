@@ -1347,7 +1347,8 @@ struct RtTranslucentSurfaceMaterial {
     bool enableEmission, float emissiveIntensity, const Vector3& emissiveColorConstant,
     bool isThinWalled, float thinWallThickness, bool useDiffuseLayer, uint32_t samplerIndex,
     uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID, uint8_t openPbrTransmissionMode = 0,
-    float openPbrTransmissionRoughness = 0.0f) :
+    float openPbrTransmissionRoughness = 0.0f,
+    const Vector3& openPbrTransmissionScatter = Vector3(0.0f), float openPbrTransmissionAnisotropy = 0.0f) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
@@ -1360,6 +1361,14 @@ struct RtTranslucentSurfaceMaterial {
     m_isThinWalled(isThinWalled), m_thinWallThickness(thinWallThickness), m_useDiffuseLayer(useDiffuseLayer), m_samplerIndex(samplerIndex),
     m_samplerFeedbackStamp(samplerFeedbackStamp)
   {
+    if (openPbrTransmissionMode == 1 && !isThinWalled) {
+      m_packedScatter[0] = glm::packHalf1x16(openPbrTransmissionScatter.x);
+      m_packedScatter[1] = glm::packHalf1x16(openPbrTransmissionScatter.y);
+      m_packedScatter[2] = glm::packHalf1x16(openPbrTransmissionScatter.z);
+      if (hasVolumeScattering()) {
+        m_packedScatter[3] = glm::packHalf1x16(openPbrTransmissionAnisotropy);
+      }
+    }
     updateCachedData();
     updateCachedHash();
   }
@@ -1375,6 +1384,9 @@ struct RtTranslucentSurfaceMaterial {
     // Note: Respect override flag here to let the GPU do less work in determining if the diffuse layer should be used or not.
     if (m_openPbrTransmissionMode != 0) {
       flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION;
+      if (hasVolumeScattering()) {
+        flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING;
+      }
       if (m_openPbrTransmissionMode == 2) {
         flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT;
       }
@@ -1421,8 +1433,13 @@ struct RtTranslucentSurfaceMaterial {
     // data[18]: OpenPBR perceptual roughness
     writeGPUHelper(data, offset, m_packedTransmissionRoughness);
 
-    // data[19 - 31]
-    writeGPUPadding<26>(data, offset);
+    // data[19 - 22]: OpenPBR scattering RGB and Henyey–Greenstein anisotropy
+    for (uint16_t parameter : m_packedScatter) {
+      writeGPUHelper(data, offset, parameter);
+    }
+
+    // data[23 - 31]
+    writeGPUPadding<18>(data, offset);
 
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
@@ -1455,9 +1472,13 @@ struct RtTranslucentSurfaceMaterial {
   }
 
 private:
+  bool hasVolumeScattering() const {
+    return m_packedScatter[0] || m_packedScatter[1] || m_packedScatter[2];
+  }
+
   void updateCachedHash() {
     static_assert(
-      sizeof(*this) == 96,
+      sizeof(*this) == 104,
       "add new member for hashing if needed: add a MEMBER into the struct + add a VALUE into the list-init"
     );
     struct HashStruct {
@@ -1499,6 +1520,9 @@ private:
       m_cachedHash = XXH64(&m_openPbrTransmissionMode, sizeof(m_openPbrTransmissionMode), m_cachedHash);
       if (m_packedTransmissionRoughness) {
         m_cachedHash = XXH64(&m_packedTransmissionRoughness, sizeof(m_packedTransmissionRoughness), m_cachedHash);
+      }
+      if (hasVolumeScattering()) {
+        m_cachedHash = XXH64(m_packedScatter, sizeof(m_packedScatter), m_cachedHash);
       }
     }
   }
@@ -1548,6 +1572,7 @@ private:
   float m_cachedBaseReflectivity;
   float m_cachedTransmittanceMeasurementDistanceOrThickness;
   float m_cachedEmissiveIntensity;
+  uint16_t m_packedScatter[4] = {};
 };
 
 struct RtRayPortalSurfaceMaterial {

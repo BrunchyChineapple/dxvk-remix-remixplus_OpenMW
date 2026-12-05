@@ -258,10 +258,82 @@ NrcProgressState updateNrcOnHit(
 #define INDIRECT_SLIM_NEE_CACHE_ONLY 0
 #endif
 
+// Advances an in-medium ray to a sampled collision or to the next candidate surface.
+bool sampleOpenPbrVolumeSegment(
+  TranslucentSurfaceMaterial material, RayHitInfo hit, inout PathState pathState)
+{
+  const vec3 normalizedScatter = vec3(material.volumeScatter);
+  const float depth = material.thicknessOrMeasurementDistance;
+  const vec3 normalizedAbsorption =
+    -log(max(vec3(material.transmittanceColor), vec3(materialEpsilon))) - normalizedScatter;
+  const float minAbsorption = min(normalizedAbsorption.x, min(normalizedAbsorption.y, normalizedAbsorption.z));
+  const vec3 extinction = (normalizedAbsorption + normalizedScatter - min(minAbsorption, 0.0f)) / depth;
+  const vec3 scattering = normalizedScatter / depth;
+
+  RNG rng = createRNGPosition(pathState.origin, cb.frameIdx, pathState.calculateRNGOffset(12u));
+  rng.pixelIdx ^= pathState.pixelCoordinate;
+  const float channelSample = whiteNoise(rng.pixelIdx, rng.temporalIdx, rng.seed++);
+  const float distanceSample = whiteNoise(rng.pixelIdx, rng.temporalIdx, rng.seed++);
+  const float boundary = hit.hasHit ? hit.hitDistance : floatMax;
+  float distance;
+  vec3 weight;
+  const bool collided = sampleOpenPbrVolumeFlight(
+    extinction, scattering, boundary, channelSample, distanceSample, distance, weight);
+
+  accumulateThroughput(pathState, weight);
+  if (!collided) {
+    return false;
+  }
+
+  const vec3 incomingDirection = normalize(pathState.direction);
+  pathState.origin += incomingDirection * distance;
+  pathState.accumulatedHitDistance += distance;
+  pathState.segmentHitDistance = distance;
+  if (pathState.bounceIteration == 1) {
+    pathState.firstBounceHitDistance = float16_t(min(float16Max, distance));
+  }
+#if !ENABLE_NRC && !ENABLE_SHARC
+  if (cb.enableReSTIRGI && !pathState.restirGiHasHitGeometry) {
+    ReSTIRGI_StoreHitGeometry(RestirGIHitGeometry, pathState.pixelCoordinate, pathState.origin,
+      -incomingDirection, pathState.indirectLightPortalID);
+    pathState.restirGiHasHitGeometry = true;
+  }
+#endif
+
+  const float phaseX = whiteNoise(rng.pixelIdx, rng.temporalIdx, rng.seed++);
+  const float phaseY = whiteNoise(rng.pixelIdx, rng.temporalIdx, rng.seed++);
+  float phasePdf;
+  pathState.direction = sampleOpenPbrVolumePhase(
+    incomingDirection, material.volumeScatterAnisotropy, vec2(phaseX, phaseY), phasePdf);
+  pathState.solidAnglePdf = min(phasePdf, float16Max);
+  pathState.coneRadius += distance * pathState.coneSpreadAngle;
+  pathState.coneSpreadAngle = calculateSpreadAngleFromSolidAnglePdf(pathState.coneSpreadAngle, pathState.solidAnglePdf);
+  pathState.skyGatherEligible = false;
+  pathState.continueResolving = false;
+  pathState.continuePath = any(pathState.throughput > vec3(0.0f));
+#if ENABLE_SHARC
+  sharcOnContinuationSampled(pathState, false, 0, 0.0f);
+#endif
+#if ENABLE_NRC
+  NrcSetBrdfPdf(pathState.nrcPathState, pathState.solidAnglePdf);
+#endif
+  return true;
+}
+
 void integratePathVertex( 
   IndirectPathTextures indirectPathTextures, RayHitInfo rayHitInfo,
   inout PathState pathState)
 {
+  bool sampleVolume = false;
+  TranslucentSurfaceMaterial medium;
+  if (pathState.mediumMaterialIndex != SURFACE_INDEX_INVALID) {
+    medium = translucentSurfaceMaterialCreate(surfaceMaterials[pathState.mediumMaterialIndex]);
+    sampleVolume = (medium.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0;
+    if (sampleVolume && sampleOpenPbrVolumeSegment(medium, rayHitInfo, pathState)) {
+      return;
+    }
+  }
+
   const bool separateUnorderedApproximations = pathState.getSeparateUnorderedApproximationsActive();
 
   // Setup resolve state
@@ -477,10 +549,8 @@ void integratePathVertex(
   // more expensive in some cases than doing it after resolving is finished, but saves payload space.
   // Additionally this allows for proper handling of infinite attenuation when a miss happens.
 
-  if (pathState.mediumMaterialIndex != SURFACE_INDEX_INVALID)
+  if (pathState.mediumMaterialIndex != SURFACE_INDEX_INVALID && !sampleVolume)
   {
-    const MemoryPolymorphicSurfaceMaterial memoryPolymorphicSurfaceMaterial = surfaceMaterials[pathState.mediumMaterialIndex];
-    const TranslucentSurfaceMaterial translucentSurfaceMaterial = translucentSurfaceMaterialCreate(memoryPolymorphicSurfaceMaterial);
 
     // Calculate the volume transmittance
 
@@ -489,14 +559,14 @@ void integratePathVertex(
     if (rayInteractionHasHit(rayInteraction))
     {
       volumeTransmittance = translucentSurfaceMaterialEvalVolumeTransmittance(
-        translucentSurfaceMaterial, rayInteraction.hitDistance);
+        medium, rayInteraction.hitDistance);
     }
     else
     {
       // Note: Assume infinite hit distance on miss. This wouldn't be true with things that have a practical tMax
       // value (such as NEE rays), but for the geometry resolver this is a fine assumption.
       volumeTransmittance = translucentSurfaceMaterialEvalInfiniteVolumeTransmittance(
-        translucentSurfaceMaterial);
+        medium);
     }
 
     accumulateThroughput(pathState, volumeTransmittance);

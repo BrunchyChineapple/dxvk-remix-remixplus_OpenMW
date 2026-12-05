@@ -609,7 +609,9 @@ namespace {
           src.getTextureOffset(),
           src.getTextureRotation(),
           src.getOpenPbrTransmissionMode(),
-          src.getOpenPbrTransmissionRoughness()
+          src.getOpenPbrTransmissionRoughness(),
+          src.getOpenPbrTransmissionScatter(),
+          src.getOpenPbrTransmissionAnisotropy()
         } };
       }
       case MaterialDataType::RayPortal:
@@ -750,6 +752,8 @@ namespace {
           textureOffset,
           textureRotation,
           0u, // OpenPBR transmission is authored in USD.
+          0.0f,
+          Vector3(0.0f),
           0.0f,
         } };
       }
