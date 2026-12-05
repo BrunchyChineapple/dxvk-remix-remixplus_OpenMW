@@ -763,6 +763,7 @@ namespace {
           Vector3(0.0f),
           0.0f,
           0.0f,
+          0.0f, // No dispersion in the legacy API material.
         } };
       }
       if (auto extPortal = pnext::find<remixapi_MaterialInfoPortalEXT>(&info)) {
