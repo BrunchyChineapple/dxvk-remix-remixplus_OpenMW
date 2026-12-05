@@ -922,21 +922,21 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
         if (texcoord && (texcoord.HasConnectedSource() || texcoord.GetAttr().HasAuthoredValueOpinion()))
           return nullptr;
         auto texture = getTexture(args, image.GetPrim(), kFile, preloadTextures);
-        if (texture)
+        if (texture.ptr() != nullptr)
           importedImageInputs.push_back(inputName);
         return texture;
       };
       static const pxr::TfToken kImageColor("ND_image_color3");
       static const pxr::TfToken kImageFloat("ND_image_float");
-      if (auto image = getNativeImage(pxr::TfToken("base_color"), kImageColor)) {
+      if (auto image = getNativeImage(pxr::TfToken("base_color"), kImageColor); image.ptr() != nullptr) {
         material.setAlbedoOpacityTexture(TextureRef(std::move(image)));
         material.setAlbedoTint(sRGBLinearToGamma(Vector3(weight)));
         material.setIgnoreAlphaChannel(true);
       }
-      if (auto image = getNativeImage(pxr::TfToken("base_metalness"), kImageFloat)) {
+      if (auto image = getNativeImage(pxr::TfToken("base_metalness"), kImageFloat); image.ptr() != nullptr) {
         material.setMetallicTexture(TextureRef(std::move(image)));
       }
-      if (auto image = getNativeImage(pxr::TfToken("specular_roughness"), kImageFloat)) {
+      if (auto image = getNativeImage(pxr::TfToken("specular_roughness"), kImageFloat); image.ptr() != nullptr) {
         material.setRoughnessTexture(TextureRef(std::move(image)));
       }
 
