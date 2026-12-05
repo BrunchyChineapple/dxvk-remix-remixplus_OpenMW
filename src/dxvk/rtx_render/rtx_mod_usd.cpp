@@ -819,8 +819,25 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
   static const pxr::TfToken kTransmissionWeight("inputs:openpbr_transmission_weight");
   float transmissionWeight = 0.0f;
   const bool authoredTransmission = getOpenPbrAttribute(kTransmissionWeight).Get(&transmissionWeight);
-  if (materialType != RtSurfaceMaterialType::RayPortal && authoredTransmission &&
-      std::isfinite(transmissionWeight) && transmissionWeight > 0.0f) {
+  const bool openPbrTransmission = materialType != RtSurfaceMaterialType::RayPortal && authoredTransmission &&
+    std::isfinite(transmissionWeight) && transmissionWeight > 0.0f;
+  static const pxr::TfToken kBaseMetalness("inputs:openpbr_base_metalness");
+  float metalness = 0.0f;
+  const bool authoredMetalness = getOpenPbrAttribute(kBaseMetalness).Get(&metalness);
+  if (!nativeOpenPbr && !authoredMetalness) {
+    shader.GetAttribute(OpaqueMaterialData::getMetallicConstantToken()).Get(&metalness);
+  }
+  metalness = std::isfinite(metalness) ? std::clamp(metalness, 0.0f, 1.0f) : 0.0f;
+  Rc<ManagedTexture> metalnessImage;
+  if (openPbrTransmission) {
+    metalnessImage = nativeOpenPbr
+      ? getNativeImage(pxr::TfToken("base_metalness"), kImageFloat)
+      : getTextureFunctor(shader, OpaqueMaterialData::getMetallicTextureToken());
+    if (metalness == 1.0f && metalnessImage.ptr() == nullptr) {
+      materialType = RtSurfaceMaterialType::Opaque;
+    }
+  }
+  if (openPbrTransmission && (metalness < 1.0f || metalnessImage.ptr() != nullptr)) {
     static const pxr::TfToken kDepth("inputs:openpbr_transmission_depth");
     static const pxr::TfToken kColor("inputs:openpbr_transmission_color");
     static const pxr::TfToken kIor("inputs:openpbr_specular_ior");
@@ -898,7 +915,13 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
         material.setOpenPbrTransmissionAnisotropy(finiteOr(anisotropy, 0.0f));
       }
     }
-    if (transmissionWeight < 1.0f) {
+    material.setOpenPbrOpaqueFraction(1.0f - std::min(transmissionWeight, 1.0f));
+    material.setOpenPbrMetalness(metalness);
+    const bool hasMetalnessImage = metalnessImage.ptr() != nullptr;
+    if (hasMetalnessImage) {
+      material.setOpenPbrMetalnessTexture(TextureRef(std::move(metalnessImage)));
+    }
+    if (transmissionWeight < 1.0f || metalness > 0.0f || hasMetalnessImage) {
       static const pxr::TfToken kBaseColor("inputs:openpbr_base_color");
       static const pxr::TfToken kBaseWeight("inputs:openpbr_base_weight");
       static const pxr::TfToken kDiffuseRoughness("inputs:openpbr_base_diffuse_roughness");
@@ -930,7 +953,6 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       const auto gammaColor = sRGBLinearToGamma(clamp(linearColor, Vector3(0.0f), Vector3(1.0f)) * weight);
       material.setOpenPbrDiffuseParameters(glm::packUnorm4x8(glm::vec4(
         gammaColor.x, gammaColor.y, gammaColor.z, finiteOr(diffuseRoughness, 0.0f))));
-      material.setOpenPbrOpaqueFraction(1.0f - transmissionWeight);
     }
     warnAboutIgnoredConnections();
     return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(std::move(material), particleSystem, shouldIgnore)) };
@@ -939,25 +961,24 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
   switch (materialType) {
   case RtSurfaceMaterialType::Opaque: {
     auto material = OpaqueMaterialData::deserialize(getTextureFunctor, shader);
+    if (authoredMetalness) {
+      material.setMetallicConstant(metalness);
+    }
     if (nativeOpenPbr) {
       static const pxr::TfToken kBaseWeight("inputs:base_weight");
       static const pxr::TfToken kBaseColor("inputs:base_color");
-      static const pxr::TfToken kBaseMetalness("inputs:base_metalness");
       static const pxr::TfToken kSpecularRoughness("inputs:specular_roughness");
       float weight = 1.0f;
       pxr::GfVec3f color(0.8f);
-      float metalness = 0.0f;
       float roughness = 0.3f;
       shader.GetAttribute(kBaseWeight).Get(&weight);
       shader.GetAttribute(kBaseColor).Get(&color);
-      shader.GetAttribute(kBaseMetalness).Get(&metalness);
       shader.GetAttribute(kSpecularRoughness).Get(&roughness);
       weight = std::isfinite(weight) ? std::clamp(weight, 0.0f, 1.0f) : 1.0f;
       for (size_t channel = 0; channel < 3; ++channel) {
         color[channel] = std::isfinite(color[channel]) ? std::clamp(color[channel], 0.0f, 1.0f) : 0.8f;
       }
       material.setAlbedoConstant(sRGBLinearToGamma(Vector3(color[0], color[1], color[2]) * weight));
-      material.setMetallicConstant(std::isfinite(metalness) ? metalness : 0.0f);
       material.setRoughnessConstant(std::isfinite(roughness) ? roughness : 0.3f);
 
       if (auto image = getNativeImage(pxr::TfToken("base_color"), kImageColor); image.ptr() != nullptr) {

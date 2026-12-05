@@ -33,6 +33,14 @@ bool polymorphicSurfaceMaterialHasOpenPbrPartialDiffuse(PolymorphicSurfaceMateri
   return material.type == surfaceMaterialTypeTranslucent && (material.bdata1 != 0u || material.bdata2 != 0u);
 }
 
+bool polymorphicSurfaceMaterialHasOpenPbrBaseMix(PolymorphicSurfaceMaterialInteraction material)
+{
+  return polymorphicSurfaceMaterialHasOpenPbrPartialDiffuse(material) ||
+    (material.type == surfaceMaterialTypeTranslucent &&
+      (material.bdata0 & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC) != 0 &&
+      (material.idata1 >> 16) != 0u);
+}
+
 OpaqueSurfaceMaterialInteraction openPbrPartialDirectMaterial(PolymorphicSurfaceMaterialInteraction interaction)
 {
   const TranslucentSurfaceMaterialInteraction material = translucentSurfaceMaterialInteractionCreate(interaction);
@@ -40,11 +48,13 @@ OpaqueSurfaceMaterialInteraction openPbrPartialDirectMaterial(PolymorphicSurface
   direct.flags = uint8_t(OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING);
   direct.shadingNormal = material.shadingNormal;
   direct.albedo = material.diffuseColor;
-  direct.opacity = material.opaqueFraction;
+  direct.opacity = material.opaqueFraction * (1.0f - material.metalness);
   direct.baseReflectivity = vec3(material.baseReflectivity);
-  direct.isotropicRoughness = max(square(material.perceptualRoughness), materialMinimumRoughness);
-  direct.anisotropicRoughness = direct.isotropicRoughness.xx;
-  direct.openPbrOptics = floatBitsToUint(material.diffuseRoughness);
+  calcRoughness(material.perceptualRoughness, material.specularAnisotropy, direct.isotropicRoughness, direct.anisotropicRoughness);
+  if (material.perceptualRoughness == 0.0f) {
+    direct.anisotropicRoughness = vec2(0.0f);
+  }
+  direct.openPbrOptics = packFloat2x16(vec2(material.diffuseRoughness, material.metalness));
   direct.openPbrLayers = material.openPbrLayers;
   return direct;
 }
@@ -94,8 +104,10 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   polymorphicSurfaceMaterialInteraction.fdata0 = translucentSurfaceMaterialInteraction.baseReflectivity;
   polymorphicSurfaceMaterialInteraction.fdata1 = translucentSurfaceMaterialInteraction.refractiveIndex;
   polymorphicSurfaceMaterialInteraction.fdata2 = translucentSurfaceMaterialInteraction.thicknessOrMeasurementDistance;
-  polymorphicSurfaceMaterialInteraction.fdata3 = translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f
-    ? translucentSurfaceMaterialInteraction.diffuseRoughness : translucentSurfaceMaterialInteraction.diffuseOpacity;
+  const bool openPbr = (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION) != 0;
+  polymorphicSurfaceMaterialInteraction.fdata3 = openPbr
+    ? translucentSurfaceMaterialInteraction.diffuseRoughness
+    : translucentSurfaceMaterialInteraction.diffuseOpacity;
   polymorphicSurfaceMaterialInteraction.fdata4 = translucentSurfaceMaterialInteraction.normalDetail;
   polymorphicSurfaceMaterialInteraction.fdata5 = translucentSurfaceMaterialInteraction.perceptualRoughness;
   polymorphicSurfaceMaterialInteraction.i32data0 = packFloat2x16(vec2(
@@ -105,7 +117,9 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   polymorphicSurfaceMaterialInteraction.bdata1 = uint8_t(opaqueFractionBits & 0xffu);
   polymorphicSurfaceMaterialInteraction.bdata2 = uint8_t(opaqueFractionBits >> 8);
   polymorphicSurfaceMaterialInteraction.idata0 = translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex;
-  polymorphicSurfaceMaterialInteraction.idata1 = translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor;
+  const uint metalnessBits = uint(float16BitsToUint16(float16_t(translucentSurfaceMaterialInteraction.metalness)));
+  polymorphicSurfaceMaterialInteraction.idata1 =
+    uint(translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor) | (metalnessBits << 16);
   polymorphicSurfaceMaterialInteraction.dlssControlMask = float4x32ToUnorm4x8(1.0f.rrrr);
   polymorphicSurfaceMaterialInteraction.bdata0 = translucentSurfaceMaterialInteraction.flags;
   polymorphicSurfaceMaterialInteraction.type = surfaceMaterialTypeTranslucent;

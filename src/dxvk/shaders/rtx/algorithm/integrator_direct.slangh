@@ -691,12 +691,12 @@ void integrateDirectPath(
   // the RTXDI branch below. Without the select pass, and on PSR-selected surfaces, sampleLightRIS uses the light BVH.
   const bool lightBvhUsesReservoir = cb.lightSamplingMode == lightSamplingModeLightBvh && cb.lightBvhSelectPassActive != 0;
 
-  const bool partialDiffuse = polymorphicSurfaceMaterialHasOpenPbrPartialDiffuse(primaryPolymorphicSurfaceMaterialInteraction) &&
+  const bool partialBase = polymorphicSurfaceMaterialHasOpenPbrBaseMix(primaryPolymorphicSurfaceMaterialInteraction) &&
     (!geometryFlags.insideMedium || primaryPolymorphicSurfaceMaterialInteraction.fdata2 < 0.0f);
   const bool opaque = polymorphicSurfaceMaterialInteractionGetTypeHelper(primaryPolymorphicSurfaceMaterialInteraction) == surfaceMaterialTypeOpaque;
-  if (cb.enableDirectLighting && (opaque || partialDiffuse))
+  if (cb.enableDirectLighting && (opaque || partialBase))
   {
-    const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction = partialDiffuse
+    const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction = partialBase
       ? openPbrPartialDirectMaterial(primaryPolymorphicSurfaceMaterialInteraction)
       : opaqueSurfaceMaterialInteractionCreate(primaryPolymorphicSurfaceMaterialInteraction);
 
@@ -719,7 +719,7 @@ void integrateDirectPath(
     uint customIndex = geometryFlags.isViewModel ? CUSTOM_INDEX_IS_VIEW_MODEL : 0;
 
     if (
-      !partialDiffuse && (cb.enableRtxdi || lightBvhUsesReservoir) &&
+      !partialBase && (cb.enableRtxdi || lightBvhUsesReservoir) &&
       geometryFlags.primarySelectedIntegrationSurface)
     {
       // Select and sample a light for NEE via RTXDI
@@ -822,7 +822,7 @@ void integrateDirectPath(
     // With rtx.lightSampling.bvhDedicatedSunSample the select pass reservoir covers local lights only,
     // so the distant lights get their own sample and shadow ray here. This runs only where the reservoir path ran.
     // PSR and secondary surfaces take sampleLightRIS, whose BVH sample includes the distant lights.
-    if (!partialDiffuse && cb.lightBvhDedicatedSun != 0 && lightBvhUsesReservoir && geometryFlags.primarySelectedIntegrationSurface)
+    if (!partialBase && cb.lightBvhDedicatedSun != 0 && lightBvhUsesReservoir && geometryFlags.primarySelectedIntegrationSurface)
     {
       uint sunLightIdx;
       LightSample sunSample;
@@ -1039,12 +1039,12 @@ void integrateDirectShadePath(
 
   const bool lightBvhUsesReservoir = cb.lightSamplingMode == lightSamplingModeLightBvh && cb.lightBvhSelectPassActive != 0;
 
-  const bool partialDiffuse = polymorphicSurfaceMaterialHasOpenPbrPartialDiffuse(primaryPolymorphicSurfaceMaterialInteraction) &&
+  const bool partialBase = polymorphicSurfaceMaterialHasOpenPbrBaseMix(primaryPolymorphicSurfaceMaterialInteraction) &&
     (!geometryFlags.insideMedium || primaryPolymorphicSurfaceMaterialInteraction.fdata2 < 0.0f);
   const bool opaque = polymorphicSurfaceMaterialInteractionGetTypeHelper(primaryPolymorphicSurfaceMaterialInteraction) == surfaceMaterialTypeOpaque;
-  if (cb.enableDirectLighting && (opaque || partialDiffuse))
+  if (cb.enableDirectLighting && (opaque || partialBase))
   {
-    const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction = partialDiffuse
+    const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction = partialBase
       ? openPbrPartialDirectMaterial(primaryPolymorphicSurfaceMaterialInteraction)
       : opaqueSurfaceMaterialInteractionCreate(primaryPolymorphicSurfaceMaterialInteraction);
 
@@ -1057,7 +1057,7 @@ void integrateDirectShadePath(
     uint customIndex = geometryFlags.isViewModel ? CUSTOM_INDEX_IS_VIEW_MODEL : 0;
 
     if (
-      !partialDiffuse && (cb.enableRtxdi || lightBvhUsesReservoir) &&
+      !partialBase && (cb.enableRtxdi || lightBvhUsesReservoir) &&
       geometryFlags.primarySelectedIntegrationSurface)
     {
       rtxdiLightSampleValid = sampleLightRTXDI(
@@ -1125,7 +1125,7 @@ void integrateDirectShadePath(
 
 #ifdef LIGHT_BVH_DEDICATED_SUN
     // The dedicated sun sample of integrateDirectPath, taken on the primary surface only.
-    if (!partialDiffuse && cb.lightBvhDedicatedSun != 0 && lightBvhUsesReservoir && geometryFlags.primarySelectedIntegrationSurface)
+    if (!partialBase && cb.lightBvhDedicatedSun != 0 && lightBvhUsesReservoir && geometryFlags.primarySelectedIntegrationSurface)
     {
       uint sunLightIdx;
       LightSample sunSample;

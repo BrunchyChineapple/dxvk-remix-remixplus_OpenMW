@@ -30,6 +30,11 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR metallic transmission mix
+Transmitting materials can blend a colored conductor with the dielectric base. Constant and textured
+metalness affect path sampling, direct reflection, and visibility through thin sheets.
+- Docs: [OpenPBR base materials](../documentation/OpenPbrOpaqueBase.md).
+
 ### OpenPBR partial transmission
 
 Blend diffuse and transmitting substrates under the same dielectric reflection and retain the medium on refracted paths.

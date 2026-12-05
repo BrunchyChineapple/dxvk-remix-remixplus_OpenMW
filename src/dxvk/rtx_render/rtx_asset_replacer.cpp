@@ -342,6 +342,7 @@ uint32_t AssetReplacer::applyTextureRefreshes() {
       refresh(m.getNormalTexture());
       refresh(m.getTransmittanceTexture());
       refresh(m.getEmissiveColorTexture());
+      refresh(m.getOpenPbrMetalnessTexture());
       break;
     }
     case MaterialDataType::RayPortal: {

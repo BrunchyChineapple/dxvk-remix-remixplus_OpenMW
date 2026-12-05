@@ -160,11 +160,11 @@ struct TranslucentSurfaceMaterial
   float16_t opaqueFraction;
   // 26-27: OpenPBR coat and fuzz controls
   uint32_t openPbrLayers;
-  // 28-29: OpenPBR diffuse color (gamma) and diffuse roughness
+  // 28-29: OpenPBR base color (gamma) and diffuse roughness
   uint32_t openPbrDiffuseParameters;
-
-  // padding (to keep size matching with MemoryPolymorphicSurfaceMaterial)
-  uint16_t data[2];
+  // 30-31: OpenPBR metalness constant and texture
+  float16_t metalness;
+  uint16_t metalnessTextureIndex;
 };
 
 struct RayPortalSurfaceMaterial
@@ -263,6 +263,7 @@ struct TranslucentSurfaceMaterialInteraction
   float iorSpread;
   uint32_t openPbrLayers;
   float opaqueFraction;
+  float metalness;
   float diffuseRoughness;
   float normalDetail; // 1.0 - dot(shadingNormal, interpolatedNormal)
 

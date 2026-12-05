@@ -132,7 +132,8 @@
   /*Parameter Name,       USD Token String,       Type,       UNUSED...   Default Value */ \
   X(NormalTexture,        normalmap_texture,      TextureRef, void, void, {}) \
   X(TransmittanceTexture, transmittance_texture,  TextureRef, void, void, {}) \
-  X(EmissiveColorTexture, emissive_mask_texture,  TextureRef, void, void, {})
+  X(EmissiveColorTexture, emissive_mask_texture,  TextureRef, void, void, {}) \
+  X(OpenPbrMetalnessTexture, unused_in_usd_openpbr_metalness_texture, TextureRef, void, void, {})
 
 #define LIST_TRANSLUCENT_MATERIAL_CONSTANTS(X) \
   /* Note: IoR values less than 1 are physically impossible for typical translucent materials. */ \
@@ -168,7 +169,8 @@
   X(OpenPbrTransmissionIorSpread, unused_in_usd_openpbr_ior_spread, float, 0.f, 2.f / 9.f, 0.f) \
   X(OpenPbrGlassLayers, unused_in_usd_openpbr_glass_layers, uint32_t, 0u, UINT32_MAX, 0u) \
   X(OpenPbrOpaqueFraction, unused_in_usd_openpbr_opaque_fraction, float, 0.f, 1.f, 0.f) \
-  X(OpenPbrDiffuseParameters, unused_in_usd_openpbr_diffuse_parameters, uint32_t, 0u, UINT32_MAX, 0u)
+  X(OpenPbrDiffuseParameters, unused_in_usd_openpbr_diffuse_parameters, uint32_t, 0u, UINT32_MAX, 0u) \
+  X(OpenPbrMetalness, unused_in_usd_openpbr_metalness, float, 0.f, 1.f, 0.f)
 
 #define LIST_TRANSLUCENT_MATERIAL_PARAMS(X)\
   LIST_TRANSLUCENT_MATERIAL_TEXTURES(X) \
@@ -253,7 +255,12 @@ constexpr bool isHashedOnlyWhenSet(std::string_view name) {
       m_##name = clamp(m_##name, ranges.Min##name, ranges.Max##name);
 
 #define WRITE_TEXTURE_HASH(name, usd_attr, type, minVal, maxVal, defaultVal) \
-      h += m_##name.getImageHash();
+      if constexpr (isHashedOnlyWhenSet(#name)) { \
+    const auto imageHash = m_##name.getImageHash(); \
+    if (imageHash) { h = XXH64(&imageHash, sizeof(imageHash), h); } \
+  } else { \
+    h += m_##name.getImageHash(); \
+  }
 
 #define WRITE_CONSTANT_HASH(name, usd_attr, type, minVal, maxVal, defaultVal) \
       if (!isHashedOnlyWhenSet(#name) || m_##name != defaultVal) { \

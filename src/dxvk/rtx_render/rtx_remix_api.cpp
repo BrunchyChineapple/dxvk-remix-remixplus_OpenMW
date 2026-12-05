@@ -592,6 +592,7 @@ namespace {
           preloadTexture(preload.normalTexture),
           preloadTexture(preload.transmittanceTexture),
           preloadTexture(preload.emissiveTexture),
+          src.getOpenPbrMetalnessTexture(),
           src.getRefractiveIndex(),
           src.getTransmittanceColor(),
           src.getTransmittanceMeasurementDistance(),
@@ -620,7 +621,8 @@ namespace {
           src.getOpenPbrTransmissionIorSpread(),
           src.getOpenPbrGlassLayers(),
           src.getOpenPbrOpaqueFraction(),
-          src.getOpenPbrDiffuseParameters()
+          src.getOpenPbrDiffuseParameters(),
+          src.getOpenPbrMetalness()
         } };
       }
       case MaterialDataType::RayPortal:
@@ -741,6 +743,7 @@ namespace {
           {},
           {},
           {},
+          {},
           extTranslucent->refractiveIndex,
           tovec3(extTranslucent->transmittanceColor),
           extTranslucent->transmittanceMeasurementDistance,
@@ -768,7 +771,7 @@ namespace {
           0.0f,
           0.0f, // No dispersion in the legacy API material.
           0u, // OpenPBR layers are authored in USD.
-          0.0f, 0u, // No opaque substrate on the legacy API material.
+          0.0f, 0u, 0.0f, // The legacy API material has no OpenPBR base.
         } };
       }
       if (auto extPortal = pnext::find<remixapi_MaterialInfoPortalEXT>(&info)) {

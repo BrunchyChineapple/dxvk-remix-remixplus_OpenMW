@@ -2355,11 +2355,56 @@ float opaqueSurfaceMaterialInteractionCalcSolidAnglePdf(
 }
 
 
+SurfaceMaterialInteractionSplitWeight openPbrMixedBaseProjectedWeight(
+  OpaqueSurfaceMaterialInteraction material, MinimalRayInteraction ray, vec3 light)
+{
+  const float nDotL = dot(material.shadingNormal, light);
+  const float nDotV = dot(material.shadingNormal, ray.viewDirection);
+  SurfaceMaterialInteractionSplitWeight weight = (SurfaceMaterialInteractionSplitWeight)0;
+  if (nDotL <= 0.0f || nDotV <= 0.0f) {
+    return weight;
+  }
+
+  const vec2 baseParameters = unpackFloat2x16(material.openPbrOptics);
+  weight.diffuseReflectionWeight = material.opacity * nDotL * evalOpenPbrDiffuseThroughGloss(
+    material.albedo, baseParameters.x, material.isotropicRoughness, material.baseReflectivity.x,
+    dot(light, ray.viewDirection), nDotL, nDotV);
+
+  const float metalness = baseParameters.y;
+  if (metalness > 0.0f && material.anisotropicRoughness.x > 0.0f) {
+    const vec4 worldToTangent = quaternionInverse(
+      quaternionCreateOrientation(materialTangentSpaceNormal, material.shadingNormal));
+    const vec3 localView = quaternionTransformVector(worldToTangent, ray.viewDirection);
+    const vec3 localLight = quaternionTransformVector(worldToTangent, light);
+    const vec3 facet = normalize(localLight + localView);
+    const vec3 fresnel = evalOpaqueSchlickFresnel(material.albedo, saturate(dot(localView, facet)), 1.0f);
+    const vec2 roughness = material.anisotropicRoughness;
+    const float distribution = evalGGXNormalDistribution(roughness, facet.x, facet.y, facet.z);
+    const float visibility = evalHeightCorrelatedGGXVisibility(
+      roughness, localLight.x, localView.x, localLight.y, localView.y, nDotL, nDotV);
+    weight.specularReflectionWeight = metalness * nDotL * min(fresnel * distribution * visibility, vec3(float16Max));
+  }
+
+  if (material.openPbrLayers != 0u) {
+    const OpenPbrLayers layers = unpackOpenPbrLayers(material.openPbrLayers);
+    const float fuzzView = layers.fuzzWeight > 0.0f
+      ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, nDotV).z) : 0.0f;
+    const vec2 layerTransmittance = openPbrLayerTransmission(layers, nDotV, nDotL, fuzzView);
+    weight.diffuseReflectionWeight *= layerTransmittance.x * layerTransmittance.y;
+    weight.specularReflectionWeight *= layerTransmittance.x * layerTransmittance.y;
+  }
+  return weight;
+}
+
 SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcApproxProjectedWeight(
   OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction,
   MinimalRayInteraction minimalRayInteraction,
   vec3 inputDirection)
 {
+  if ((opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0) {
+    return openPbrMixedBaseProjectedWeight(opaqueSurfaceMaterialInteraction, minimalRayInteraction, inputDirection);
+  }
+
   const vec3 microfacetNormal = normalize(inputDirection + minimalRayInteraction.viewDirection);
   const float /* n.h */ normalDotMicrofacetNormal = dot(opaqueSurfaceMaterialInteraction.shadingNormal, microfacetNormal);
   const float /* v.h */ outputDirectionDotMicrofacetNormal = dot(minimalRayInteraction.viewDirection, microfacetNormal);
@@ -2440,23 +2485,7 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjec
   vec3 inputDirection)
 {
   if ((opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0) {
-    const OpaqueSurfaceMaterialInteraction material = opaqueSurfaceMaterialInteraction;
-    const float nDotL = dot(material.shadingNormal, inputDirection);
-    const float nDotV = dot(material.shadingNormal, minimalRayInteraction.viewDirection);
-    SurfaceMaterialInteractionSplitWeight weight = (SurfaceMaterialInteractionSplitWeight)0;
-    if (nDotL > 0.0f && nDotV > 0.0f) {
-      weight.diffuseReflectionWeight = material.opacity * nDotL * evalOpenPbrDiffuseThroughGloss(
-        material.albedo, uintBitsToFloat(material.openPbrOptics), material.isotropicRoughness, material.baseReflectivity.x,
-        dot(inputDirection, minimalRayInteraction.viewDirection), nDotL, nDotV);
-      if (material.openPbrLayers != 0u) {
-        const OpenPbrLayers layers = unpackOpenPbrLayers(material.openPbrLayers);
-        const float fuzzView = layers.fuzzWeight > 0.0f
-          ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, nDotV).z) : 0.0f;
-        const vec2 layerTransmittance = openPbrLayerTransmission(layers, nDotV, nDotL, fuzzView);
-        weight.diffuseReflectionWeight *= layerTransmittance.x * layerTransmittance.y;
-      }
-    }
-    return weight;
+    return openPbrMixedBaseProjectedWeight(opaqueSurfaceMaterialInteraction, minimalRayInteraction, inputDirection);
   }
 
   const vec4 tangentToWorldSpaceQuaternion =

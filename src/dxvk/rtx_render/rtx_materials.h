@@ -1350,7 +1350,8 @@ struct RtTranslucentSurfaceMaterial {
     float openPbrTransmissionRoughness = 0.0f,
     const Vector3& openPbrTransmissionScatter = Vector3(0.0f), float openPbrTransmissionAnisotropy = 0.0f,
     float openPbrSpecularAnisotropy = 0.0f, float openPbrIorSpread = 0.0f, uint32_t openPbrLayers = 0u,
-    float openPbrOpaqueFraction = 0.0f, uint32_t openPbrDiffuseParameters = 0u, bool diffuseTextureIsSrgb = false) :
+    float openPbrOpaqueFraction = 0.0f, uint32_t openPbrDiffuseParameters = 0u, bool diffuseTextureIsSrgb = false,
+    float openPbrMetalness = 0.0f, uint32_t metalnessTextureIndex = kSurfaceMaterialInvalidTextureIndex) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
@@ -1365,9 +1366,11 @@ struct RtTranslucentSurfaceMaterial {
     m_packedSpecularAnisotropy(m_packedTransmissionRoughness ? glm::packHalf1x16(openPbrSpecularAnisotropy) : 0),
     m_packedIorSpread(!isThinWalled && openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrIorSpread) : 0),
     m_openPbrLayers(openPbrTransmissionMode != 0 ? openPbrLayers : 0u),
-    m_openPbrDiffuseParameters(openPbrOpaqueFraction > 0.0f ? openPbrDiffuseParameters : 0u),
+    m_openPbrDiffuseParameters(openPbrDiffuseParameters),
     m_packedOpaqueFraction(openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrOpaqueFraction) : 0u),
-    m_diffuseTextureIsSrgb(openPbrOpaqueFraction > 0.0f && diffuseTextureIsSrgb)
+    m_packedMetalness(openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrMetalness) : 0u),
+    m_metalnessTextureIndex(static_cast<uint16_t>(metalnessTextureIndex)),
+    m_diffuseTextureIsSrgb(openPbrDiffuseParameters != 0u && diffuseTextureIsSrgb)
   {
     if (openPbrTransmissionMode == 1 && !isThinWalled) {
       m_packedScatter[0] = glm::packHalf1x16(openPbrTransmissionScatter.x);
@@ -1401,8 +1404,12 @@ struct RtTranslucentSurfaceMaterial {
     } else if (m_useDiffuseLayer || getEnableDiffuseLayerOverrideHack()) {
       flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER;
     }
-    if (m_diffuseTextureIsSrgb)
+    if (m_diffuseTextureIsSrgb) {
       flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_DIFFUSE_SRGB;
+    }
+    if (m_packedMetalness || m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex) {
+      flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC;
+    }
 
     // data[0- 1]
     writeGPUHelper(data, offset, flags);
@@ -1460,8 +1467,9 @@ struct RtTranslucentSurfaceMaterial {
     writeGPUHelperExplicit<4>(data, offset, m_openPbrLayers);
     // data[28 - 29]: gamma-encoded diffuse color and linear diffuse roughness
     writeGPUHelperExplicit<4>(data, offset, m_openPbrDiffuseParameters);
-    // data[30 - 31]
-    writeGPUPadding<4>(data, offset);
+    // data[30 - 31]: metalness constant and optional texture index
+    writeGPUHelper(data, offset, m_packedMetalness);
+    writeGPUHelper(data, offset, m_metalnessTextureIndex);
 
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
@@ -1469,7 +1477,8 @@ struct RtTranslucentSurfaceMaterial {
   bool validate() const {
     const bool hasTexture = m_normalTextureIndex != kSurfaceMaterialInvalidTextureIndex ||
                             m_transmittanceTextureIndex != kSurfaceMaterialInvalidTextureIndex ||
-                            m_emissiveColorTextureIndex != kSurfaceMaterialInvalidTextureIndex;
+                            m_emissiveColorTextureIndex != kSurfaceMaterialInvalidTextureIndex ||
+                            m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex;
 
     return !hasTexture || m_samplerIndex != kSurfaceMaterialInvalidTextureIndex;
   }
@@ -1491,6 +1500,9 @@ struct RtTranslucentSurfaceMaterial {
     fn(m_normalTextureIndex);
     fn(m_transmittanceTextureIndex);
     fn(m_emissiveColorTextureIndex);
+    if (m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex) {
+      fn(m_metalnessTextureIndex);
+    }
   }
 
 private:
@@ -1555,7 +1567,11 @@ private:
       if (m_openPbrLayers) {
         m_cachedHash = XXH64(&m_openPbrLayers, sizeof(m_openPbrLayers), m_cachedHash);
       }
-      if (m_packedOpaqueFraction) {
+      if (m_packedMetalness || m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex) {
+        const uint16_t metalness[] = { m_packedMetalness, m_metalnessTextureIndex };
+        m_cachedHash = XXH64(metalness, sizeof(metalness), m_cachedHash);
+      }
+      if (m_packedOpaqueFraction || m_packedMetalness || m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex) {
         m_cachedHash = XXH64(&m_packedOpaqueFraction, sizeof(m_packedOpaqueFraction), m_cachedHash);
         m_cachedHash = XXH64(&m_openPbrDiffuseParameters, sizeof(m_openPbrDiffuseParameters), m_cachedHash);
         m_cachedHash = XXH64(&m_diffuseTextureIsSrgb, sizeof(m_diffuseTextureIsSrgb), m_cachedHash);
@@ -1614,6 +1630,8 @@ private:
   uint32_t m_openPbrLayers;
   uint32_t m_openPbrDiffuseParameters;
   uint16_t m_packedOpaqueFraction;
+  uint16_t m_packedMetalness;
+  uint16_t m_metalnessTextureIndex;
   bool m_diffuseTextureIsSrgb;
 };
 

@@ -117,8 +117,15 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   // Note: Premultiplied alpha should really be used here for the transmittance or diffuse color as without it "transparent" regions of the texture in the diffuse color case for
   // example may cause incorrect coloration on the edges of more opaque regions due to texture filtering. This is hard to ensure on the art pipeline side of things however.
   const bool openPbrTransmission = (translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION) != 0;
-  const bool partialTransmission = translucentSurfaceMaterial.opaqueFraction > 0.0f;
-  const bool transmittanceOrDiffuseLoaded = (!openPbrTransmission || partialTransmission) &&
+  const bool metallic = (translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC) != 0;
+  float metalness = metallic ? float(translucentSurfaceMaterial.metalness) : 0.0f;
+  vec4 metalnessSample;
+  if (metallic && surfaceMaterialInteractionTextureReadHelper(translucentSurfaceMaterial.metalnessTextureIndex,
+      translucentSurfaceMaterial.samplerIndex, surfaceInteraction, metalnessSample)) {
+    metalness = saturate(metalnessSample.x);
+  }
+  const bool hasOpenPbrBase = translucentSurfaceMaterial.opaqueFraction > 0.0f || metalness > 0.0f;
+  const bool transmittanceOrDiffuseLoaded = (!openPbrTransmission || hasOpenPbrBase) &&
     surfaceMaterialInteractionTextureReadHelper(translucentSurfaceMaterial.transmittanceOrDiffuseTextureIndex,
       translucentSurfaceMaterial.samplerIndex, surfaceInteraction, transmittanceOrDiffuseSample);
   const bool emissiveColorLoaded = surfaceMaterialInteractionTextureReadHelper(translucentSurfaceMaterial.emissiveColorTextureIndex, translucentSurfaceMaterial.samplerIndex, surfaceInteraction, emissiveColorSample);
@@ -176,7 +183,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
     transmittanceColor = translucentSurfaceMaterialInteractionResolveTransmittanceColor(transmittanceColor);
   diffuseColor = gammaToLinear(diffuseColor);
   const vec4 diffuseParameters = unpackUnorm4x8(translucentSurfaceMaterial.openPbrDiffuseParameters);
-  if (partialTransmission) {
+  if (hasOpenPbrBase) {
     diffuseColor = gammaToLinear(diffuseParameters.rgb);
     if (transmittanceOrDiffuseLoaded) {
       const bool srgb = (translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_DIFFUSE_SRGB) != 0;
@@ -228,6 +235,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.iorSpread = translucentSurfaceMaterial.iorSpread;
   translucentSurfaceMaterialInteraction.openPbrLayers = translucentSurfaceMaterial.openPbrLayers;
   translucentSurfaceMaterialInteraction.opaqueFraction = translucentSurfaceMaterial.opaqueFraction;
+  translucentSurfaceMaterialInteraction.metalness = metalness;
   translucentSurfaceMaterialInteraction.diffuseRoughness = diffuseParameters.a;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
 
@@ -256,9 +264,10 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   const uint16_t opaqueFractionBits = uint16_t(uint(polymorphicSurfaceMaterialInteraction.bdata1) |
     (uint(polymorphicSurfaceMaterialInteraction.bdata2) << 8));
   translucentSurfaceMaterialInteraction.opaqueFraction = uint16BitsToF32(opaqueFractionBits);
-  const bool partialTransmission = translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f;
-  translucentSurfaceMaterialInteraction.diffuseOpacity = partialTransmission ? 0.0f : polymorphicSurfaceMaterialInteraction.fdata3;
-  translucentSurfaceMaterialInteraction.diffuseRoughness = partialTransmission ? polymorphicSurfaceMaterialInteraction.fdata3 : 0.0f;
+  const bool openPbr = (polymorphicSurfaceMaterialInteraction.bdata0 & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION) != 0;
+  translucentSurfaceMaterialInteraction.metalness = uint16BitsToF32(uint16_t(polymorphicSurfaceMaterialInteraction.idata1 >> 16));
+  translucentSurfaceMaterialInteraction.diffuseOpacity = openPbr ? 0.0f : polymorphicSurfaceMaterialInteraction.fdata3;
+  translucentSurfaceMaterialInteraction.diffuseRoughness = openPbr ? polymorphicSurfaceMaterialInteraction.fdata3 : 0.0f;
   translucentSurfaceMaterialInteraction.normalDetail = polymorphicSurfaceMaterialInteraction.fdata4;
   const vec2 optics = unpackFloat2x16(polymorphicSurfaceMaterialInteraction.i32data0);
   translucentSurfaceMaterialInteraction.specularAnisotropy = optics.x;
@@ -315,15 +324,19 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.opaqueFraction = translucentSurfaceMaterial.opaqueFraction;
   translucentSurfaceMaterialInteraction.diffuseRoughness = unpackUnorm4x8(translucentSurfaceMaterial.openPbrDiffuseParameters).a;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
-  translucentSurfaceMaterialInteraction.baseReflectivity =
-    gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity.x;
+  translucentSurfaceMaterialInteraction.baseReflectivity = translucentSurfaceMaterial.baseReflectivity;
   translucentSurfaceMaterialInteraction.refractiveIndex = translucentSurfaceMaterial.refractiveIndex;
   translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex = sourceSurfaceMaterialIndex;
   translucentSurfaceMaterialInteraction.thicknessOrMeasurementDistance =
     translucentSurfaceMaterial.thicknessOrMeasurementDistance;
 
   const bool useDiffuseLayer = (data0 & (1 << 29)) != 0;
-  const float diffuseOpacity = unorm8ToF16(uint8_t(data0 >> SURFACE_INDEX_BIT_COUNT));
+  const float opacityOrMetalness = unorm8ToF16(uint8_t(data0 >> SURFACE_INDEX_BIT_COUNT));
+  const bool metallic = (translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC) != 0;
+  const float metalness = metallic
+    ? (translucentSurfaceMaterial.metalnessTextureIndex != 0xffffu ? opacityOrMetalness : float(translucentSurfaceMaterial.metalness))
+    : 0.0f;
+  translucentSurfaceMaterialInteraction.metalness = metalness;
   const vec3 gammaVariableColor = r5g6b5ToColor(uint16_t(data1 >> 0));
   const vec3 gammaEmissiveColor = r5g6b5ToColor(uint16_t(data1 >> 16));
   const vec3 variableColor = gammaToLinearFast(gammaVariableColor);
@@ -338,12 +351,13 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
 
   const uint openPbrFlags = translucentSurfaceMaterial.flags &
     (TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION | TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT |
-     TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING);
+     TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING | TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC);
   if (openPbrFlags != 0)
   {
     // OpenPBR uses the authored linear constant in both the hit and G-buffer paths.
     translucentSurfaceMaterialInteraction.transmittanceColor = translucentSurfaceMaterial.transmittanceColor;
-    translucentSurfaceMaterialInteraction.diffuseColor = translucentSurfaceMaterial.opaqueFraction > 0.0f ? variableColor : vec3(0.0f);
+    translucentSurfaceMaterialInteraction.diffuseColor = translucentSurfaceMaterial.opaqueFraction > 0.0f || metalness > 0.0f
+      ? variableColor : vec3(0.0f);
     translucentSurfaceMaterialInteraction.diffuseOpacity = 0.0f;
   }
   else if (useDiffuseLayer)
@@ -354,7 +368,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
 
     // Color encoded in the GBuffer is the diffuse albedo color
     translucentSurfaceMaterialInteraction.diffuseColor = variableColor;
-    translucentSurfaceMaterialInteraction.diffuseOpacity = diffuseOpacity;
+    translucentSurfaceMaterialInteraction.diffuseOpacity = opacityOrMetalness;
   }
   else
   {
@@ -377,7 +391,8 @@ SurfaceMaterialInteractionLobeInformation translucentSurfaceMaterialInteractionG
 {
   SurfaceMaterialInteractionLobeInformation surfaceMaterialInteractionLobeInformation;
 
-  surfaceMaterialInteractionLobeInformation.diffuseReflectionPresent = translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f;
+  surfaceMaterialInteractionLobeInformation.diffuseReflectionPresent =
+    translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f && translucentSurfaceMaterialInteraction.metalness < 1.0f;
   surfaceMaterialInteractionLobeInformation.specularReflectionPresent = true;
   surfaceMaterialInteractionLobeInformation.diffuseTransmissionPresent = false;
   surfaceMaterialInteractionLobeInformation.specularTransmissionPresent = true;
@@ -928,7 +943,7 @@ void translucentSurfaceMaterialInteractionCalcDielectricSample(
   }
 }
 
-void translucentSurfaceMaterialInteractionCalcBaseSample(
+void translucentSurfaceMaterialInteractionCalcDielectricBaseSample(
   TranslucentSurfaceMaterialInteraction material, float lobeRandom, inout RNG randomState,
   vec4 tangentToWorldSpaceQuaternion, MinimalRayInteraction ray,
   inout SurfaceMaterialInteractionSample materialSample, inout SurfaceMaterialInteractionLobeSample lobe,
@@ -967,6 +982,44 @@ void translucentSurfaceMaterialInteractionCalcBaseSample(
   // Specular reflection is shared. Only a ray entering the transmitting substrate pays its mix weight.
   if (lobe.lobe == translucentLobeTypeSpecularTransmission)
     materialSample.throughput *= 1.0f - opaqueFraction;
+}
+
+void translucentSurfaceMaterialInteractionCalcBaseSample(
+  TranslucentSurfaceMaterialInteraction material, float lobeRandom, inout RNG randomState,
+  vec4 tangentToWorldSpaceQuaternion, MinimalRayInteraction ray,
+  inout SurfaceMaterialInteractionSample materialSample, inout SurfaceMaterialInteractionLobeSample lobe,
+  inout bool insideMedium, inout bool penetrateSurface)
+{
+  const bool outside = !insideMedium || translucentSurfaceMaterialInteractionIsThinWalled(material);
+  const float metalness = outside ? material.metalness : 0.0f;
+  if (metalness > 0.0f && (lobeRandom < metalness || metalness >= 1.0f)) {
+    OpaqueSurfaceMaterialInteraction conductor = (OpaqueSurfaceMaterialInteraction)0;
+    conductor.shadingNormal = material.shadingNormal;
+    conductor.baseReflectivity = material.diffuseColor;
+    if (material.perceptualRoughness > 0.0f) {
+      calcRoughness(material.perceptualRoughness, material.specularAnisotropy,
+        conductor.isotropicRoughness, conductor.anisotropicRoughness);
+      materialSample = opaqueSurfaceMaterialInteractionCalcSpecularReflectionSample(
+        conductor, randomState, tangentToWorldSpaceQuaternion, ray);
+    } else {
+      const float cosine = saturate(dot(ray.viewDirection, material.shadingNormal));
+      materialSample.inputDirection = reflect(-ray.viewDirection, material.shadingNormal);
+      materialSample.throughput = evalOpaqueSchlickFresnel(conductor.baseReflectivity, cosine, 1.0f);
+      materialSample.solidAnglePdf = 1.0f;
+    }
+    materialSample.throughput *= metalness;
+    lobe.lobe = translucentLobeTypeSpecularReflection;
+    lobe.pdf = metalness;
+    return;
+  }
+
+  // A ray that has entered glass stays in its dielectric medium until it exits.
+  const float dielectricWeight = 1.0f - metalness;
+  const float dielectricRandom = saturate((lobeRandom - metalness) / dielectricWeight);
+  translucentSurfaceMaterialInteractionCalcDielectricBaseSample(material, dielectricRandom, randomState,
+    tangentToWorldSpaceQuaternion, ray, materialSample, lobe, insideMedium, penetrateSurface);
+  materialSample.throughput *= dielectricWeight;
+  lobe.pdf *= dielectricWeight;
 }
 
 float openPbrGlassLayerTransmittance(OpenPbrLayers layers, float cosine)
@@ -1070,6 +1123,7 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
     lobeInformation.diffuseReflectionPresent ||
     !lobeInformation.specularReflectionPresent ||
     !lobeInformation.specularReflectionDirac || translucentSurfaceMaterialInteraction.iorSpread > 0.0f ||
+    translucentSurfaceMaterialInteraction.metalness > 0.0f ||
     translucentSurfaceMaterialInteraction.openPbrLayers != 0u ||
     (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )
@@ -1223,6 +1277,7 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
     !lobeInformation.specularTransmissionPresent ||
     !lobeInformation.specularTransmissionDirac || translucentSurfaceMaterialInteraction.iorSpread > 0.0f ||
     translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f ||
+    translucentSurfaceMaterialInteraction.metalness > 0.0f ||
     translucentSurfaceMaterialInteraction.openPbrLayers != 0u ||
     (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )

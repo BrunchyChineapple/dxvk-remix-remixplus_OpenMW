@@ -53,8 +53,9 @@ MemoryPolymorphicSurfaceMaterial coreSurfaceMaterialTranslucentMemory(uint surfa
     memory.data[i] = coreMaterialRows[cb.coreMaterialTable][surfaceIndex * 4 + i];
   }
   const uint2 finalWords = coreMaterialRows[cb.coreMaterialTable][surfaceIndex * 4 + 3].xy;
-  // Partial transmission uses one additional word from the full record.
-  const uint diffuseParameters = (finalWords.x >> 16) != 0u ? surfaceMaterials[surfaceIndex].data[3].z : 0u;
-  memory.data[3] = uint4(finalWords, diffuseParameters, 0u);
+  const bool metallic = (memory.data[0].x & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC) != 0;
+  const uint2 baseParameters = (finalWords.x >> 16) != 0u || metallic
+    ? surfaceMaterials[surfaceIndex].data[3].zw : uint2(0u);
+  memory.data[3] = uint4(finalWords, baseParameters);
   return memory;
 }

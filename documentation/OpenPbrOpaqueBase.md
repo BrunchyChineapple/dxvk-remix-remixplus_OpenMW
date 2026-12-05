@@ -72,6 +72,13 @@ Remix diffuse color and texture inputs also supply the substrate. USD MaterialX 
 unprefixed inputs. Partial transmission adds diffuse reflection and primary direct lighting. The
 glossy-diffuse substrate uses the EON approximation and shares the glass normal.
 
+Set `inputs:base_metalness` on a MaterialX OpenPBR node to mix a conductor with the dielectric base.
+Remix replacement shaders accept `inputs:openpbr_base_metalness` and fall back to their existing
+metallic constant and texture. A direct MaterialX float image can supply per-texel metalness.
+The metallic share reflects using the base color and GGX. The dielectric share transmits and reflects
+according to its IOR, transmission weight and bulk properties. At metalness 1 the material is fully
+metallic. A ray that enters glass keeps its medium through the exit. Coat and fuzz sit above the mixture.
+
 | USD input | Default | Meaning |
 | --- | --- | --- |
 | inputs:openpbr_transmission_color | (1, 1, 1) | Linear RGB transmission color. |

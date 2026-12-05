@@ -2654,12 +2654,15 @@ namespace dxvk {
                                                                               bool hasTexcoords) {
     uint32_t normalTextureIndex = kSurfaceMaterialInvalidTextureIndex;
     uint32_t transmittanceTextureIndex = kSurfaceMaterialInvalidTextureIndex;
+    uint32_t metalnessTextureIndex = kSurfaceMaterialInvalidTextureIndex;
     uint32_t emissiveColorTextureIndex = kSurfaceMaterialInvalidTextureIndex;
     uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID;
 
     trackTexture(translucentMaterialData.getNormalTexture(), normalTextureIndex, hasTexcoords, true, &samplerFeedbackStamp);
     trackTexture(translucentMaterialData.getTransmittanceTexture(), transmittanceTextureIndex, hasTexcoords, true, &samplerFeedbackStamp);
     trackTexture(translucentMaterialData.getEmissiveColorTexture(), emissiveColorTextureIndex, hasTexcoords, true, &samplerFeedbackStamp);
+
+    trackTexture(translucentMaterialData.getOpenPbrMetalnessTexture(), metalnessTextureIndex, hasTexcoords, true, &samplerFeedbackStamp);
 
     const uint32_t transmissionMode = translucentMaterialData.getOpenPbrTransmissionMode();
     const float ior = translucentMaterialData.getRefractiveIndex();
@@ -2690,7 +2693,9 @@ namespace dxvk {
       translucentMaterialData.getOpenPbrGlassLayers(),
       translucentMaterialData.getOpenPbrOpaqueFraction(),
       translucentMaterialData.getOpenPbrDiffuseParameters(),
-      diffuseSrgb
+      diffuseSrgb,
+      translucentMaterialData.getOpenPbrMetalness(),
+      metalnessTextureIndex
     };
   }
 
