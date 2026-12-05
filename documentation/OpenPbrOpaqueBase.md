@@ -18,7 +18,21 @@ also provide the following options while the base mode is on.
 | `openPbrSpecularIor` | `1.5` | Set the dielectric F0 of ordinary replacement materials from an IOR between 1 and 3. Fully metallic texels retain their authored reflectivity. |
 
 Both directional transmission terms use Remix's fitted GGX albedo. The model conservatively omits internal bounces
-between the interface and the diffuse substrate. The options are profile-wide. Water, eyes, hair cards and legacy thin-film and subsurface materials retain their specialized shading.
+between the interface and the diffuse substrate. These options provide profile defaults. Water, eyes, hair cards and legacy thin-film and subsurface materials retain their specialized shading.
+
+### Per-material controls on opaque replacements
+
+When the OpenPBR opaque base is enabled, author the following float inputs on a Remix opaque USD shader.
+Use the names without the OpenPBR prefix on a native MaterialX OpenPBR Surface node.
+
+| Remix USD input | MaterialX input | Behavior when authored |
+| --- | --- | --- |
+| inputs:openpbr_specular_ior | inputs:specular_ior | Use this dielectric IOR, from 1 to 3. The conductor's color comes from the metal's base color. |
+| inputs:openpbr_specular_weight | inputs:specular_weight | Scale dielectric normal-incidence reflectance before evaluating the opaque Fresnel approximation. Scale the conductor's whole Fresnel lobe with a weight from 0 to 1. |
+| inputs:openpbr_base_diffuse_roughness | inputs:base_diffuse_roughness | Set the EON diffuse roughness from 0 to 1 independently of the specular highlight. |
+
+The profile supplies defaults for IOR and diffuse roughness. Missing specular weight uses unit weight.
+A weight of zero removes the base specular lobe. This pass covers opaque replacements, including metallic texels.
 
 The EON evaluation is adapted from [the MIT-licensed reference](https://github.com/jamportz/EON-diffuse/tree/3745d9b895316b585451a4ba541a7f3015cdf6bd).
 
@@ -142,7 +156,7 @@ MaterialX input names, such as `inputs:base_color` and `inputs:transmission_weig
 base color as linear RGB. A material with a Remix MDL surface output keeps its existing import path.
 
 This path reads base weight, color, metalness and specular roughness, along with the coat, fuzz,
-anisotropy, thin film, subsurface and transmission parameters described above. Opaque IOR and
-diffuse roughness keep their profile controls. Base color, metalness and opaque specular roughness
+anisotropy, thin film, and subsurface and transmission parameters described above. The opaque base
+accepts the authored IOR, specular weight and diffuse roughness controls listed above. Base color, metalness and opaque specular roughness
 can also connect directly to MaterialX image nodes using the mesh's default texture coordinates.
 Standalone MaterialX documents, custom coordinate graphs and other connections require graph support.

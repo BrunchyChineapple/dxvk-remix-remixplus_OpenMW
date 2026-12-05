@@ -121,7 +121,9 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionReadF
   memory.worldShadingNormal = signedOctahedralToSphereDirection(snorm2x16ToFloat2x32(worldShadingNormalTexture[position]));
   memory.perceptualRoughness = perceptualRoughnessTexture[position];
   memory.albedo = f16vec3(albedoTexture[position].rgb);
-  memory.baseReflectivity = f16vec3(baseReflectivityTexture[position].rgb);
+  const vec4 baseReflectivity = baseReflectivityTexture[position];
+  memory.baseReflectivity = f16vec3(baseReflectivity.rgb);
+  memory.fresnelGrazingReduction = float16_t(baseReflectivity.a);
   memory.data0 = data0Texture[position].x;
   memory.data1 = data1Texture[position].x;
 
@@ -192,7 +194,8 @@ void polymorphicSurfaceMaterialInteractionWriteToGBuffer(
     gBufferMemoryPolymorphicSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
 
   albedoTexture[position] = vec4(gBufferMemoryPolymorphicSurfaceMaterialInteraction.albedo, 1.0);
-  baseReflectivityTexture[position] = vec4(gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity, 1.0);
+  baseReflectivityTexture[position] = vec4(gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity,
+    gBufferMemoryPolymorphicSurfaceMaterialInteraction.fresnelGrazingReduction);
 
   f16vec3 virtualShadingNormal = gBufferMemoryPolymorphicSurfaceMaterialInteraction.worldShadingNormal;
 

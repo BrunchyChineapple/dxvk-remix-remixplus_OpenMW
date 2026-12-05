@@ -379,7 +379,9 @@ RAB_Surface RAB_GetGBufferSurface(ivec2 pixel, bool previousFrame)
   surface.opaqueSurfaceMaterialInteraction.shadingNormal = signedOctahedralToSphereDirection(snorm2x16ToFloat2x32(PrimaryWorldShadingNormal[pixel]));
   surface.opaqueSurfaceMaterialInteraction.albedo = PrimaryAlbedo[pixel].rgb;
   surface.opaqueSurfaceMaterialInteraction.opacity = 1.0;
-  surface.opaqueSurfaceMaterialInteraction.baseReflectivity = PrimaryBaseReflectivity[pixel].rgb;
+  const vec4 baseReflectivity = PrimaryBaseReflectivity[pixel];
+  surface.opaqueSurfaceMaterialInteraction.baseReflectivity = baseReflectivity.rgb;
+  surface.opaqueSurfaceMaterialInteraction.fresnelGrazingReduction = baseReflectivity.a;
   surface.opaqueSurfaceMaterialInteraction.emissiveRadiance = 0.0;
   
   calcRoughness(PrimaryPerceptualRoughness[pixel], 0.0,

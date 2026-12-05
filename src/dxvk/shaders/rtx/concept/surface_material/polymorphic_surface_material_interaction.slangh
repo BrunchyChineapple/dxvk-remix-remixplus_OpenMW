@@ -98,6 +98,7 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   polymorphicSurfaceMaterialInteraction.bdata1 = opaqueSurfaceMaterialInteraction.subsurfaceMaterialInteraction.volumetricAnisotropy;
   polymorphicSurfaceMaterialInteraction.bdata2 = opaqueSurfaceMaterialInteraction.subsurfaceMaterialInteraction.maxSampleRadius;
 
+  polymorphicSurfaceMaterialInteraction.fresnelGrazingReduction = float16_t(opaqueSurfaceMaterialInteraction.fresnelGrazingReduction);
   polymorphicSurfaceMaterialInteraction.type = surfaceMaterialTypeOpaque;
 
   return polymorphicSurfaceMaterialInteraction;
@@ -137,6 +138,7 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
     uint(translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor) | (metalnessBits << 16);
   polymorphicSurfaceMaterialInteraction.dlssControlMask = float4x32ToUnorm4x8(1.0f.rrrr);
   polymorphicSurfaceMaterialInteraction.bdata0 = translucentSurfaceMaterialInteraction.flags;
+  polymorphicSurfaceMaterialInteraction.fresnelGrazingReduction = float16_t(0.0f);
   polymorphicSurfaceMaterialInteraction.type = surfaceMaterialTypeTranslucent;
 
   return polymorphicSurfaceMaterialInteraction;
@@ -159,6 +161,7 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   polymorphicSurfaceMaterialInteraction.idata0 = rayPortalSurfaceMaterialInteraction.rayPortalIndex | (uint16_t(rayPortalSurfaceMaterialInteraction.isInsidePortal) << 8);
   polymorphicSurfaceMaterialInteraction.dlssControlMask = float4x32ToUnorm4x8(1.0f.rrrr);
 
+  polymorphicSurfaceMaterialInteraction.fresnelGrazingReduction = float16_t(0.0f);
   polymorphicSurfaceMaterialInteraction.type = surfaceMaterialTypeRayPortal;
 
   return polymorphicSurfaceMaterialInteraction;

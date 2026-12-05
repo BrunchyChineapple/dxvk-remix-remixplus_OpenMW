@@ -247,7 +247,7 @@ void main(uint2 threadIndex : SV_DispatchThreadID, uint2 LocalIndex : SV_GroupTh
     const vec3 adjustedBaseReflectivity = opaqueSurfaceMaterialGetAdjustedBaseReflectivity(material);
     if (geometryFlags.primarySelectedIntegrationSurface)
     {
-      imageStore(PrimaryBaseReflectivity, threadIndex, vec4(adjustedBaseReflectivity, 0.0f));
+      imageStore(PrimaryBaseReflectivity, threadIndex, vec4(adjustedBaseReflectivity, material.fresnelGrazingReduction));
     }
 
     // Calulate MIS weight

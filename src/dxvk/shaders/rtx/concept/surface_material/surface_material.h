@@ -236,6 +236,7 @@ struct OpaqueSurfaceMaterialInteraction
   uint openPbrLayers;
   uint openPbrOptics;
   uint32_t dlssControlMask;
+  float fresnelGrazingReduction;
   uint8_t flags;
 };
 
@@ -319,6 +320,7 @@ struct GBufferMemoryPolymorphicSurfaceMaterialInteraction
   float16_t perceptualRoughness;
   f16vec3 albedo;
   f16vec3 baseReflectivity;
+  float16_t fresnelGrazingReduction;
 
   uint data0;
   uint data1;
@@ -352,4 +354,5 @@ struct PolymorphicSurfaceMaterialInteraction
   uint8_t type;
 
   uint8_t isAnimatedWater;
+  float16_t fresnelGrazingReduction;
 };

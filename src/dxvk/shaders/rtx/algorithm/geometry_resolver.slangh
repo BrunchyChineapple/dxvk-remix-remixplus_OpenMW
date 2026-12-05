@@ -3372,7 +3372,7 @@ void geometryResolverWritePrimaryMaterialInteraction(ivec2 pixelCoordinate, Poly
     gBufferMemoryPolymorphicSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
 
   PrimaryAlbedo[pixelCoordinate] = vec4(materialMemory.albedo, 1.0f);
-  PrimaryBaseReflectivity[pixelCoordinate] = vec4(materialMemory.baseReflectivity, 1.0f);
+  PrimaryBaseReflectivity[pixelCoordinate] = vec4(materialMemory.baseReflectivity, materialMemory.fresnelGrazingReduction);
   PrimaryWorldShadingNormal[pixelCoordinate] =
     float2x32ToSnorm2x16(sphereDirectionToSignedOctahedral(materialMemory.worldShadingNormal));
   PrimaryPerceptualRoughness[pixelCoordinate] = materialMemory.perceptualRoughness;
@@ -3689,7 +3689,9 @@ void geometryResolverApplyUnorderedDecalsPass(ivec2 pixelCoordinate) {
     signedOctahedralToSphereDirection(snorm2x16ToFloat2x32(PrimaryWorldShadingNormal[pixelCoordinate]));
   materialMemory.perceptualRoughness = PrimaryPerceptualRoughness[pixelCoordinate];
   materialMemory.albedo = f16vec3(PrimaryAlbedo[pixelCoordinate].rgb);
-  materialMemory.baseReflectivity = f16vec3(PrimaryBaseReflectivity[pixelCoordinate].rgb);
+  const vec4 baseReflectivity = PrimaryBaseReflectivity[pixelCoordinate];
+  materialMemory.baseReflectivity = f16vec3(baseReflectivity.rgb);
+  materialMemory.fresnelGrazingReduction = float16_t(baseReflectivity.a);
   materialMemory.data0 = SharedMaterialData0[pixelCoordinate].x;
   materialMemory.data1 = SharedMaterialData1[pixelCoordinate].x;
 
@@ -3815,7 +3817,9 @@ uint geometryPSRPreparePass(ivec2 pixelCoordinate) {
     signedOctahedralToSphereDirection(snorm2x16ToFloat2x32(PrimaryWorldShadingNormal[pixelCoordinate]));
   surfaceMaterialInteractionMemory.perceptualRoughness = PrimaryPerceptualRoughness[pixelCoordinate];
   surfaceMaterialInteractionMemory.albedo = f16vec3(PrimaryAlbedo[pixelCoordinate].rgb);
-  surfaceMaterialInteractionMemory.baseReflectivity = f16vec3(PrimaryBaseReflectivity[pixelCoordinate].rgb);
+  const vec4 baseReflectivity = PrimaryBaseReflectivity[pixelCoordinate];
+  surfaceMaterialInteractionMemory.baseReflectivity = f16vec3(baseReflectivity.rgb);
+  surfaceMaterialInteractionMemory.fresnelGrazingReduction = float16_t(baseReflectivity.a);
   surfaceMaterialInteractionMemory.data0 = SharedMaterialData0[pixelCoordinate].x;
   surfaceMaterialInteractionMemory.data1 = SharedMaterialData1[pixelCoordinate].x;
 

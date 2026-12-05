@@ -117,6 +117,9 @@
   /* Gamma-space RGB multiplier on the sampled albedo texture (remixapi_MaterialInfoOpaqueAlbedoTintEXT). */ \
   X(AlbedoTint,                       albedo_tint,                            Vector3,        Vector3(0.f),               Vector3(16.f),              Vector3(1.f)) \
   LIST_TEXTURE_TRANSFORM_CONSTANTS(X) \
+  X(OpenPbrSpecularIor,              openpbr_specular_ior,                 float,          0.f,                        3.f,                        0.f) \
+  X(OpenPbrSpecularWeight,           openpbr_specular_weight,              float,         -1.f,                    65504.f,                       -1.f) \
+  X(OpenPbrDiffuseRoughness,         openpbr_base_diffuse_roughness,        float,         -1.f,                        1.f,                       -1.f) \
   X(OpenPbrCoatWeight,               openpbr_coat_weight,                    float,          0.f,                        1.f,                        0.f) \
   X(OpenPbrCoatRoughness,            openpbr_coat_roughness,                 float,          0.f,                        1.f,                        0.f) \
   X(OpenPbrFuzzWeight,               openpbr_fuzz_weight,                    float,          0.f,                        1.f,                        0.f) \

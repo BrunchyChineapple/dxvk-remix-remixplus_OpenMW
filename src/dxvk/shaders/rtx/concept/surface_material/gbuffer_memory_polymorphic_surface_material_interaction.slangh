@@ -45,6 +45,7 @@ GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfa
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.perceptualRoughness = float16_t(perceptualRoughness);
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.albedo = f16vec3(opaqueSurfaceMaterialInteraction.albedo);
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity = f16vec3(opaqueSurfaceMaterialInteraction.baseReflectivity);
+  gBufferMemoryPolymorphicSurfaceMaterialInteraction.fresnelGrazingReduction = float16_t(opaqueSurfaceMaterialInteraction.fresnelGrazingReduction);
 
   const float emissiveIntensity = max(opaqueSurfaceMaterialInteraction.emissiveRadiance.x,
     max(opaqueSurfaceMaterialInteraction.emissiveRadiance.y, opaqueSurfaceMaterialInteraction.emissiveRadiance.z));
@@ -115,6 +116,8 @@ GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfa
     translucentSurfaceMaterialInteraction.diffuseColor :
     translucentSurfaceMaterialInteraction.transmittanceColor;
 
+  gBufferMemoryPolymorphicSurfaceMaterialInteraction.fresnelGrazingReduction = float16_t(0.0f);
+
   // Note: Encoding done in approximate gamma space to better quantize with human perception.
   const uint16_t encodedGammaVariableColor = colorToR5G6B5(linearToGammaFast(variableColor));
   const bool metallic = (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC) != 0;
@@ -155,6 +158,7 @@ GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfa
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.albedo = surfaceMaterialInteractionSerializationDataFallbackAlbedo;
   // Note: No base reflectivity available, fallback to default.
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity = surfaceMaterialInteractionSerializationDataFallbackBaseReflectivity;
+  gBufferMemoryPolymorphicSurfaceMaterialInteraction.fresnelGrazingReduction = float16_t(0.0f);
 
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.data0 =
     (uint32_t(rayPortalSurfaceMaterialInteraction.rayPortalIndex) << 0) |

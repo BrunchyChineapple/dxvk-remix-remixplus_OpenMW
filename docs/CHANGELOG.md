@@ -30,6 +30,10 @@ Entry format:
 
 ## 2026-12-05
 
+### Per-material OpenPBR specular controls
+Opaque replacements can author dielectric IOR, specular weight and EON diffuse roughness. Authored values follow the material through primary and indirect lighting.
+- Docs: [OpenPBR base materials](../documentation/OpenPbrOpaqueBase.md).
+
 ### OpenPBR thin-walled subsurface and transmission
 Thin OpenPBR sheets blend diffuse reflection and transmission with the specular glass share.
 Subsurface anisotropy steers the scattered light between the two sides without creating a volume.

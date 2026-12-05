@@ -2412,7 +2412,17 @@ namespace dxvk {
       const float profileWeight = RtxOptions::SubsurfaceScattering::enableDiffusionProfile()
         ? opaqueMaterialData.getOpenPbrSubsurfaceWeight() : 0.0f;
       const uint32_t profile = glm::packUnorm2x8(glm::vec2(profileWeight, 0.0f));
-      const uint32_t openPbrOptics = ((film & 0xffu) != 0 ? film : 0u) | (profile << 16);
+      const float diffuseRoughness = opaqueMaterialData.getOpenPbrDiffuseRoughness();
+      // Code 0 inherits the profile. Codes 1–255 cover authored perceptual roughness.
+      const uint32_t roughness = diffuseRoughness >= 0.0f ? 1u + uint32_t(std::round(254.0f * diffuseRoughness)) : 0u;
+      const uint32_t openPbrOptics = ((film & 0xffu) != 0 ? film : 0u) | (profile << 16) | (roughness << 24);
+
+      const float specularIor = opaqueMaterialData.getOpenPbrSpecularIor();
+      const float specularWeight = opaqueMaterialData.getOpenPbrSpecularWeight();
+      // Zero IOR inherits the profile. The weight uses its sign bit to mark an authored value, including zero.
+      const uint32_t packedIor = specularIor > 0.0f ? glm::packHalf1x16(std::max(specularIor, 1.0f)) : 0u;
+      const uint32_t packedWeight = specularWeight >= 0.0f ? 0x8000u | glm::packHalf1x16(std::abs(specularWeight)) : 0u;
+      const uint32_t openPbrSpecular = packedIor | (packedWeight << 16);
 
       // Per-material albedo tint (remixapi_MaterialInfoOpaqueAlbedoTintEXT), carried by the surface
       // material extension entry. Only meaningful with an albedo texture; white mode drops it with the texture.
@@ -2497,9 +2507,10 @@ namespace dxvk {
           transmittanceFlags,
           openPbrLayers,
           openPbrOptics,
+          openPbrSpecular,
         };
         subsurfaceMaterialIndex = m_surfaceMaterialExtensionCache.track(subsurfaceMaterial);
-      } else if (hasAlbedoTint || openPbrLayers != 0 || openPbrOptics != 0) {
+      } else if (hasAlbedoTint || openPbrLayers != 0 || openPbrOptics != 0 || openPbrSpecular != 0) {
         // An extension entry for tint or OpenPBR layers without subsurface scattering.
         const auto opaqueExtension = RtSubsurfaceMaterial{
           kSurfaceMaterialInvalidTextureIndex,
@@ -2514,6 +2525,7 @@ namespace dxvk {
           0, // transmittanceFlags
           openPbrLayers,
           openPbrOptics,
+          openPbrSpecular,
         };
         subsurfaceMaterialIndex = m_surfaceMaterialExtensionCache.track(opaqueExtension);
       }

@@ -119,6 +119,7 @@ void decalMaterialInteractionBlend(
   // the base reflectivity derivation in the opaque material (see calcBaseReflectivity) which causes incorrect decal blending if not taken into account.
   opaqueSurfaceMaterialInteraction.baseReflectivity =
     decalMaterialInteraction.baseReflectivity + opaqueSurfaceMaterialInteraction.baseReflectivity * (1.0 - decalMaterialInteraction.opacity);
+  opaqueSurfaceMaterialInteraction.fresnelGrazingReduction *= 1.0f - decalMaterialInteraction.opacity;
 
   opaqueSurfaceMaterialInteraction.isotropicRoughness = mix(opaqueSurfaceMaterialInteraction.isotropicRoughness,
     decalMaterialInteraction.roughness, decalMaterialInteraction.opacity);

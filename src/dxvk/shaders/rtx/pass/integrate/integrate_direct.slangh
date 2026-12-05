@@ -267,12 +267,12 @@ void integrate_direct_pass(uvec2 threadIndex)
       // still. Instead, the ReSTIR GI final shading pass will do this adjustment instead before it is used by demodulation and the denoiser.
       if (!cb.enableReSTIRGI)
       {
-        PrimaryBaseReflectivity[pixelCoordinate] = vec4(adjustedBaseReflectivity, 0.0f);
+        PrimaryBaseReflectivity[pixelCoordinate] = vec4(adjustedBaseReflectivity, opaqueSurfaceMaterialInteraction.fresnelGrazingReduction);
       }
     }
     else
     {
-      SecondaryBaseReflectivity[pixelCoordinate] = vec4(adjustedBaseReflectivity, 0.0f);
+      SecondaryBaseReflectivity[pixelCoordinate] = vec4(adjustedBaseReflectivity, opaqueSurfaceMaterialInteraction.fresnelGrazingReduction);
     }
   }
 

@@ -1049,6 +1049,9 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
         getOpenPbrAttribute(legacyName).Get(&value);
         return std::isfinite(value) ? value : fallback;
       };
+      material.setOpenPbrSpecularIor(readLayer(OpaqueMaterialData::getOpenPbrSpecularIorToken(), 0.0f));
+      material.setOpenPbrSpecularWeight(readLayer(OpaqueMaterialData::getOpenPbrSpecularWeightToken(), -1.0f));
+      material.setOpenPbrDiffuseRoughness(readLayer(OpaqueMaterialData::getOpenPbrDiffuseRoughnessToken(), -1.0f));
       material.setOpenPbrCoatWeight(readLayer(OpaqueMaterialData::getOpenPbrCoatWeightToken(), 0.0f));
       material.setOpenPbrCoatRoughness(readLayer(OpaqueMaterialData::getOpenPbrCoatRoughnessToken(), 0.0f));
       material.setOpenPbrFuzzWeight(readLayer(OpaqueMaterialData::getOpenPbrFuzzWeightToken(), 0.0f));

@@ -735,7 +735,8 @@ vec3 evalThinFilmFresnel(
 // Schlick's approximation for Fresnel reflectance, not a perfect match to our material model, but works better
 // than only using base reflectivity. Additionally, the normal should be the shading normal used in lighting.
 // [Ray Tracing Gems, Chapter 32]
-float3 evalSpecularAlbedoGGXSchlick(in float3 baseReflectivity, in float isotropicRoughness, in float outputDirectionDotNormal)
+float3 evalSpecularAlbedoGGXSchlick(in float3 baseReflectivity, in float isotropicRoughness,
+                                    in float outputDirectionDotNormal, in float grazingReflectivity = 1.0f)
 {
   outputDirectionDotNormal = abs(outputDirectionDotNormal);
 
@@ -761,7 +762,7 @@ float3 evalSpecularAlbedoGGXSchlick(in float3 baseReflectivity, in float isotrop
   float scale = dot(mul(M3, X.xy), Y.xy) * rcp(dot(mul(M4, X.xzw), Y.xyw));
 
   // This is a hack for specular reflectance of 0
-  bias *= saturate(baseReflectivity.g * 50);
+  bias *= saturate(baseReflectivity.g * 50) * grazingReflectivity;
 
   return mad(baseReflectivity, max(0, scale), max(0, bias));
 }
