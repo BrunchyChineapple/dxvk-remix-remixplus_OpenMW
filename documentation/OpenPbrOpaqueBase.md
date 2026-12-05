@@ -121,8 +121,7 @@ and scales substrate throughput by the amount that passes through each layer tra
 uses the default IOR and both layers share the glass shading normal. Glass layers use the indirect
 path tracer and a directional attenuation approximation.
 
-Mixed glass currently uses a dielectric diffuse substrate. A metallic or subsurface substrate mixed
-with glass requires a separate representation.
+Subsurface scattering still uses the opaque material path.
 
 ### USD OpenPBR Surface nodes
 
@@ -133,6 +132,6 @@ base color as linear RGB. A material with a Remix MDL surface output keeps its e
 
 This path reads base weight, color, metalness and specular roughness, along with the coat, fuzz,
 anisotropy, thin film, subsurface and transmission parameters described above. Opaque IOR and
-diffuse roughness keep their profile controls. Opaque base color, metalness and specular roughness
+diffuse roughness keep their profile controls. Base color, metalness and opaque specular roughness
 can also connect directly to MaterialX image nodes using the mesh's default texture coordinates.
 Standalone MaterialX documents, custom coordinate graphs and other connections require graph support.
