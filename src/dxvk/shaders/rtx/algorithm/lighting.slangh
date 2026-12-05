@@ -119,7 +119,8 @@ bool sampleLightBasicRIS(
   float selectedLightTargetPdf = 0.0f;
   float weightSum = 0.0f;
 
-  const bool isThinOpaqueSubsurface = isThinOpaqueSubsurfaceMaterial(opaqueSurfaceMaterialInteraction);
+  const bool isThinOpaqueSubsurface = isThinOpaqueSubsurfaceMaterial(opaqueSurfaceMaterialInteraction) ||
+    isOpenPbrThinSubsurfaceMaterial(opaqueSurfaceMaterialInteraction);
 
   [unroll]
   for (uint lightType = 0; lightType < lightTypeCount; ++lightType)

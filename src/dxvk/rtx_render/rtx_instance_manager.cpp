@@ -1085,7 +1085,8 @@ namespace dxvk {
 
           currentInstance.m_isSubsurface = materialData->getOpaqueMaterialData().getSubsurfaceDiffusionProfile();
         } else if (materialData->getType() == MaterialDataType::Translucent) {
-          currentInstance.m_isSubsurface = materialData->getTranslucentMaterialData().getOpenPbrSubsurfaceWeight() > 0.0f;
+          const auto& translucent = materialData->getTranslucentMaterialData();
+          currentInstance.m_isSubsurface = !translucent.getEnableThinWalled() && translucent.getOpenPbrSubsurfaceWeight() > 0.0f;
         }
       }
 

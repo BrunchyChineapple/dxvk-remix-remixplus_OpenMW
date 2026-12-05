@@ -176,7 +176,7 @@
   X(OpenPbrMetalness, unused_in_usd_openpbr_metalness, float, 0.f, 1.f, 0.f) \
   X(OpenPbrSubsurfaceColor, unused_in_usd_openpbr_subsurface_color, Vector3, Vector3(0.f), Vector3(1.f), Vector3(0.f)) \
   X(OpenPbrSubsurfaceRadius, unused_in_usd_openpbr_subsurface_radius, Vector3, Vector3(0.f), Vector3(65504.f), Vector3(0.f)) \
-  X(OpenPbrSubsurfaceAnisotropy, unused_in_usd_openpbr_subsurface_anisotropy, float, -0.99f, 0.99f, 0.f) \
+  X(OpenPbrSubsurfaceAnisotropy, unused_in_usd_openpbr_subsurface_anisotropy, float, -1.0f, 1.0f, 0.f) \
   X(OpenPbrSubsurfaceWeight, unused_in_usd_openpbr_subsurface_weight, float, 0.f, 1.f, 0.f)
 
 #define LIST_TRANSLUCENT_MATERIAL_PARAMS(X)\

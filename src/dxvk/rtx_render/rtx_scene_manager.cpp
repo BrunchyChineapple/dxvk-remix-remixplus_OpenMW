@@ -1947,7 +1947,8 @@ namespace dxvk {
       }
     } else if (mat.getType() == RtSurfaceMaterialType::Translucent) {
       ++m_translucentCount;
-      if (mat.getTranslucentSurfaceMaterial().getSubsurfaceMaterialIndex() != SURFACE_INDEX_INVALID) {
+      const auto& glass = mat.getTranslucentSurfaceMaterial();
+      if (!glass.getIsThinWalled() && glass.getSubsurfaceMaterialIndex() != SURFACE_INDEX_INVALID) {
         ++m_sssCount;
       }
     } else if (mat.getType() == RtSurfaceMaterialType::RayPortal) {
@@ -2019,7 +2020,8 @@ namespace dxvk {
       }
     } else if (mat.getType() == RtSurfaceMaterialType::Translucent) {
       releaseLiveCount(m_translucentCount, "translucent");
-      if (mat.getTranslucentSurfaceMaterial().getSubsurfaceMaterialIndex() != SURFACE_INDEX_INVALID) {
+      const auto& glass = mat.getTranslucentSurfaceMaterial();
+      if (!glass.getIsThinWalled() && glass.getSubsurfaceMaterialIndex() != SURFACE_INDEX_INVALID) {
         releaseLiveCount(m_sssCount, "SSS");
       }
     } else if (mat.getType() == RtSurfaceMaterialType::RayPortal) {
@@ -2677,15 +2679,17 @@ namespace dxvk {
       diffuseView != nullptr && TextureUtils::isSRGB(diffuseView->info().format);
     uint32_t subsurfaceMaterialIndex = SURFACE_INDEX_INVALID;
     const float profileWeight = translucentMaterialData.getOpenPbrSubsurfaceWeight();
+    const bool thinWalled = translucentMaterialData.getEnableThinWalled();
     if (profileWeight > 0.0f && RtxOptions::SubsurfaceScattering::enableDiffusionProfile()) {
       const auto profile = RtSubsurfaceMaterial{
         kSurfaceMaterialInvalidTextureIndex, kSurfaceMaterialInvalidTextureIndex, kSurfaceMaterialInvalidTextureIndex,
         translucentMaterialData.getOpenPbrSubsurfaceColor(),
         0.0f,
         translucentMaterialData.getOpenPbrSubsurfaceRadius(),
-        translucentMaterialData.getOpenPbrSubsurfaceAnisotropy(),
-        std::max(RtxOptions::getMeterToWorldUnitScale() / 100.0f, 1e-5f),
-        1.0f,
+        thinWalled ? translucentMaterialData.getOpenPbrSubsurfaceAnisotropy()
+          : std::clamp(translucentMaterialData.getOpenPbrSubsurfaceAnisotropy(), -0.99f, 0.99f),
+        thinWalled ? 0.0f : std::max(RtxOptions::getMeterToWorldUnitScale() / 100.0f, 1e-5f),
+        thinWalled ? 0.0f : 1.0f,
         true, false, Vector3(1.0f), 0, 0,
         uint32_t(glm::packUnorm2x8(glm::vec2(profileWeight, 0.0f))) << 16,
         translucentMaterialData.getOpenPbrDiffuseParameters(),

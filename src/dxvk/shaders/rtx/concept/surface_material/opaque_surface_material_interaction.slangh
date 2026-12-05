@@ -2364,41 +2364,58 @@ SurfaceMaterialInteractionSplitWeight openPbrMixedBaseProjectedWeight(
 
   const vec4 baseParameters = unpackUnorm4x8(material.openPbrOptics);
   const float profileCoverage = baseParameters.z;
-  if (approximate && profileCoverage > 0.0f) {
-    // Light proposals need support over both sides of the profile.
+  const bool thinSubsurface = isOpenPbrThinSubsurfaceMaterial(material);
+  if (profileCoverage > 0.0f && (thinSubsurface || approximate)) {
     const SubsurfaceMaterial profile = subsurfaceMaterialCreate(material.subsurfaceMaterialInteraction);
-    weight.diffuseReflectionWeight = (profileCoverage * abs(nDotL) / pi) * profile.volumetricAttenuationCoefficient;
-  }
-  if (nDotL <= 0.0f) {
-    return weight;
-  }
-
-  weight.diffuseReflectionWeight += max(material.opacity - profileCoverage, 0.0f) * nDotL * evalOpenPbrDiffuseThroughGloss(
-    material.albedo, baseParameters.x, material.isotropicRoughness, material.baseReflectivity.x,
-    dot(light, ray.viewDirection), nDotL, nDotV);
-
-  const float metalness = baseParameters.y;
-  if (metalness > 0.0f && material.anisotropicRoughness.x > 0.0f) {
-    const vec4 worldToTangent = quaternionInverse(
-      quaternionCreateOrientation(materialTangentSpaceNormal, material.shadingNormal));
-    const vec3 localView = quaternionTransformVector(worldToTangent, ray.viewDirection);
-    const vec3 localLight = quaternionTransformVector(worldToTangent, light);
-    const vec3 facet = normalize(localLight + localView);
-    const vec3 fresnel = evalOpaqueSchlickFresnel(material.albedo, saturate(dot(localView, facet)), 1.0f);
-    const vec2 roughness = material.anisotropicRoughness;
-    const float distribution = evalGGXNormalDistribution(roughness, facet.x, facet.y, facet.z);
-    const float visibility = evalHeightCorrelatedGGXVisibility(
-      roughness, localLight.x, localView.x, localLight.y, localView.y, nDotL, nDotV);
-    weight.specularReflectionWeight = metalness * nDotL * min(fresnel * distribution * visibility, vec3(float16Max));
+    if (thinSubsurface) {
+      const bool acrossSheet = nDotL < 0.0f;
+      const float transmittedFraction = openPbrThinSubsurfaceTransmittedFraction(profile.volumetricAnisotropy);
+      const float hemisphereWeight = acrossSheet ? transmittedFraction : 1.0f - transmittedFraction;
+      const float foldedLightDotView = dot(light, ray.viewDirection) - 2.0f * min(nDotL, 0.0f) * nDotV;
+      const vec3 scattered = (profileCoverage * abs(nDotL)) * evalOpenPbrThinSubsurface(
+        profile.volumetricAttenuationCoefficient, hemisphereWeight, baseParameters.x,
+        material.isotropicRoughness, material.baseReflectivity.x, foldedLightDotView, abs(nDotL), nDotV);
+      if (acrossSheet) {
+        weight.diffuseTransmissionWeight = scattered;
+      } else {
+        weight.diffuseReflectionWeight = scattered;
+      }
+    } else {
+      // Light proposals need support over both sides of the profile.
+      weight.diffuseReflectionWeight = (profileCoverage * abs(nDotL) / pi) * profile.volumetricAttenuationCoefficient;
+    }
   }
 
-  if (material.openPbrLayers != 0u) {
+  if (nDotL > 0.0f) {
+    weight.diffuseReflectionWeight += max(material.opacity - profileCoverage, 0.0f) * nDotL * evalOpenPbrDiffuseThroughGloss(
+      material.albedo, baseParameters.x, material.isotropicRoughness, material.baseReflectivity.x,
+      dot(light, ray.viewDirection), nDotL, nDotV);
+
+    const float metalness = baseParameters.y;
+    if (metalness > 0.0f && material.anisotropicRoughness.x > 0.0f) {
+      const vec4 worldToTangent = quaternionInverse(
+        quaternionCreateOrientation(materialTangentSpaceNormal, material.shadingNormal));
+      const vec3 localView = quaternionTransformVector(worldToTangent, ray.viewDirection);
+      const vec3 localLight = quaternionTransformVector(worldToTangent, light);
+      const vec3 facet = normalize(localLight + localView);
+      const vec3 fresnel = evalOpaqueSchlickFresnel(material.albedo, saturate(dot(localView, facet)), 1.0f);
+      const vec2 roughness = material.anisotropicRoughness;
+      const float distribution = evalGGXNormalDistribution(roughness, facet.x, facet.y, facet.z);
+      const float visibility = evalHeightCorrelatedGGXVisibility(
+        roughness, localLight.x, localView.x, localLight.y, localView.y, nDotL, nDotV);
+      weight.specularReflectionWeight = metalness * nDotL * min(fresnel * distribution * visibility, vec3(float16Max));
+    }
+  }
+
+  if (material.openPbrLayers != 0u && (nDotL > 0.0f || thinSubsurface)) {
     const OpenPbrLayers layers = unpackOpenPbrLayers(material.openPbrLayers);
     const float fuzzView = layers.fuzzWeight > 0.0f
       ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, nDotV).z) : 0.0f;
-    const vec2 layerTransmittance = openPbrLayerTransmission(layers, nDotV, nDotL, fuzzView);
-    weight.diffuseReflectionWeight *= layerTransmittance.x * layerTransmittance.y;
-    weight.specularReflectionWeight *= layerTransmittance.x * layerTransmittance.y;
+    const vec2 layerTransmittance = openPbrLayerTransmission(layers, nDotV, abs(nDotL), fuzzView);
+    const float layerWeight = layerTransmittance.x * layerTransmittance.y;
+    weight.diffuseReflectionWeight *= layerWeight;
+    weight.specularReflectionWeight *= layerWeight;
+    weight.diffuseTransmissionWeight *= layerWeight;
   }
   return weight;
 }

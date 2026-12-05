@@ -409,7 +409,10 @@ SurfaceMaterialInteractionLobeInformation translucentSurfaceMaterialInteractionG
   surfaceMaterialInteractionLobeInformation.diffuseReflectionPresent =
     translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f && translucentSurfaceMaterialInteraction.metalness < 1.0f;
   surfaceMaterialInteractionLobeInformation.specularReflectionPresent = true;
-  surfaceMaterialInteractionLobeInformation.diffuseTransmissionPresent = false;
+  surfaceMaterialInteractionLobeInformation.diffuseTransmissionPresent =
+    translucentSurfaceMaterialInteractionIsThinWalled(translucentSurfaceMaterialInteraction) &&
+    translucentSurfaceMaterialInteraction.openPbrSubsurfaceMaterialIndex != SURFACE_INDEX_INVALID &&
+    translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f && translucentSurfaceMaterialInteraction.metalness < 1.0f;
   surfaceMaterialInteractionLobeInformation.specularTransmissionPresent = true;
 
   const bool smooth = translucentSurfaceMaterialInteraction.perceptualRoughness == 0.0f;
@@ -822,11 +825,33 @@ void evalOpenPbrRoughSheetWeights(float ior, float cosView, float thickness, vec
   transmitted = evalThinTransmissionGeometricSeriesThroughput(fresnel, fresnel, attenuation);
 }
 
+void evalOpenPbrMixedSheetSpecularWeights(
+  TranslucentSurfaceMaterialInteraction material, float cosine, float subsurfaceCoverage,
+  out vec3 reflected, out vec3 transmitted)
+{
+  evalOpenPbrRoughSheetWeights(material.refractiveIndex, cosine,
+    translucentSurfaceMaterialInteractionGetThinWallThickness(material), material.transmittanceColor,
+    reflected, transmitted);
+  if (subsurfaceCoverage > 0.0f) {
+    const float interfaceReflection = evalOpenPbrTransmissionFresnel(rcp(material.refractiveIndex), cosine);
+    // The scattering sheet shares the first interface. The glass sheet retains its internal specular bounces.
+    reflected = mix(reflected, vec3(interfaceReflection), subsurfaceCoverage);
+    transmitted *= 1.0f - material.opaqueFraction;
+  }
+}
+
+float openPbrSheetReflectionProbability(vec3 reflected, vec3 transmitted)
+{
+  const float reflectionWeight = calcBt709Luminance(reflected);
+  const float transmissionWeight = calcBt709Luminance(transmitted);
+  return reflectionWeight / max(reflectionWeight + transmissionWeight, materialEpsilon);
+}
+
 // Samples glass using Smith GGX visible normals.
 void translucentSurfaceMaterialInteractionCalcRoughSample(
   TranslucentSurfaceMaterialInteraction material,
   float lobeRandom, inout RNG randomState,
-  MinimalRayInteraction ray,
+  MinimalRayInteraction ray, float thinSubsurfaceCoverage,
   out SurfaceMaterialInteractionSample materialSample,
   out SurfaceMaterialInteractionLobeSample lobe,
   inout bool insideMedium, inout bool penetrateSurface)
@@ -855,12 +880,8 @@ void translucentSurfaceMaterialInteractionCalcRoughSample(
   if (thinWalled) {
     vec3 reflected;
     vec3 transmitted;
-    evalOpenPbrRoughSheetWeights(material.refractiveIndex, cosView,
-      translucentSurfaceMaterialInteractionGetThinWallThickness(material), material.transmittanceColor,
-      reflected, transmitted);
-    const float reflectionWeight = calcBt709Luminance(reflected);
-    const float transmissionWeight = calcBt709Luminance(transmitted);
-    const float reflectionProbability = reflectionWeight / max(reflectionWeight + transmissionWeight, materialEpsilon);
+    evalOpenPbrMixedSheetSpecularWeights(material, cosView, thinSubsurfaceCoverage, reflected, transmitted);
+    const float reflectionProbability = openPbrSheetReflectionProbability(reflected, transmitted);
     reflection = lobeRandom < reflectionProbability;
     lobe.pdf = reflection ? reflectionProbability : 1.0f - reflectionProbability;
     sheetThroughput = reflection ? reflected : transmitted;
@@ -934,7 +955,7 @@ void translucentSurfaceMaterialInteractionCalcDielectricSample(
 {
   if (translucentSurfaceMaterialInteraction.perceptualRoughness > 0.0f) {
     translucentSurfaceMaterialInteractionCalcRoughSample(
-      translucentSurfaceMaterialInteraction, lobeRandom, randomState, minimalRayInteraction,
+      translucentSurfaceMaterialInteraction, lobeRandom, randomState, minimalRayInteraction, 0.0f,
       surfaceMaterialInteractionSample, surfaceMaterialInteractionLobeSample, insideMedium, penetrateSurface);
     return;
   }
@@ -958,6 +979,32 @@ void translucentSurfaceMaterialInteractionCalcDielectricSample(
   }
 }
 
+void translucentSurfaceMaterialInteractionCalcThinSubsurfaceInterfaceSample(
+  TranslucentSurfaceMaterialInteraction material, float lobeRandom, inout RNG randomState,
+  MinimalRayInteraction ray, float subsurfaceCoverage,
+  inout SurfaceMaterialInteractionSample sample, inout SurfaceMaterialInteractionLobeSample lobe,
+  inout bool insideMedium, inout bool penetrateSurface)
+{
+  if (material.perceptualRoughness > 0.0f) {
+    translucentSurfaceMaterialInteractionCalcRoughSample(material, lobeRandom, randomState, ray,
+      subsurfaceCoverage, sample, lobe, insideMedium, penetrateSurface);
+    return;
+  }
+
+  vec3 reflected;
+  vec3 transmitted;
+  const float cosine = saturate(dot(material.shadingNormal, ray.viewDirection));
+  evalOpenPbrMixedSheetSpecularWeights(material, cosine, subsurfaceCoverage, reflected, transmitted);
+  const float probability = openPbrSheetReflectionProbability(reflected, transmitted);
+  const bool reflection = lobeRandom < probability;
+  lobe.lobe = reflection ? translucentLobeTypeSpecularReflection : translucentLobeTypeSpecularTransmission;
+  lobe.pdf = reflection ? probability : 1.0f - probability;
+  sample.inputDirection = reflection ? reflect(-ray.viewDirection, material.shadingNormal) : -ray.viewDirection;
+  sample.throughput = reflection ? reflected : transmitted;
+  sample.solidAnglePdf = 1.0f;
+  penetrateSurface = !reflection;
+}
+
 void translucentSurfaceMaterialInteractionCalcDielectricBaseSample(
   TranslucentSurfaceMaterialInteraction material, float lobeRandom, inout RNG randomState,
   vec4 tangentToWorldSpaceQuaternion, MinimalRayInteraction ray,
@@ -975,6 +1022,11 @@ void translucentSurfaceMaterialInteractionCalcDielectricBaseSample(
   const vec3 normal = material.shadingNormal;
   const float cosView = saturate(dot(normal, ray.viewDirection));
   const float fresnel = evalOpenPbrTransmissionFresnel(rcp(material.refractiveIndex), cosView);
+  const uint profileIndex = material.openPbrSubsurfaceMaterialIndex;
+  const float profileWeight = profileIndex != SURFACE_INDEX_INVALID && cb.sssArgs.enableDiffusionProfile
+    ? openPbrSubsurfaceWeight(loadOpenPbrOptics(profileIndex)) : 0.0f;
+  const bool thinWalled = translucentSurfaceMaterialInteractionIsThinWalled(material);
+  const float thinSubsurfaceCoverage = thinWalled ? opaqueFraction * profileWeight : 0.0f;
   const float diffuseProbability = min(opaqueFraction * (1.0f - fresnel), 1.0f - materialEpsilon);
   if (lobeRandom < diffuseProbability) {
     const vec2 u = vec2(getNextSampleBlueNoise(randomState), getNextSampleBlueNoise(randomState));
@@ -984,29 +1036,48 @@ void translucentSurfaceMaterialInteractionCalcDielectricBaseSample(
     const float lightDotView = dot(materialSample.inputDirection, ray.viewDirection);
     vec3 substrate = evalOpenPbrDiffuseThroughGloss(material.diffuseColor, material.diffuseRoughness,
       ggxRoughness, material.baseReflectivity, lightDotView, localLight.z, cosView);
-    const uint profileIndex = material.openPbrSubsurfaceMaterialIndex;
-    if (profileIndex != SURFACE_INDEX_INVALID && cb.sssArgs.enableDiffusionProfile) {
-      // Indirect bounces use a local approximation of the diffusion profile.
-      const SubsurfaceMaterial profile = subsurfaceMaterialCreate(surfaceMaterialExtensions[profileIndex]);
-      const float profileWeight = openPbrSubsurfaceWeight(loadOpenPbrOptics(profileIndex));
-      const vec3 scattered = evalOpenPbrDiffuseThroughGloss(profile.volumetricAttenuationCoefficient,
-        0.0f, ggxRoughness, material.baseReflectivity, lightDotView, localLight.z, cosView);
-      substrate = mix(substrate, scattered, profileWeight);
-    }
-    materialSample.throughput = opaqueFraction * pi * substrate;
     lobe.lobe = translucentLobeTypeDiffuseReflection;
     lobe.pdf = diffuseProbability;
+    if (profileWeight > 0.0f) {
+      const SubsurfaceMaterial profile = subsurfaceMaterialCreate(surfaceMaterialExtensions[profileIndex]);
+      if (thinWalled) {
+        const float transmittedFraction = openPbrThinSubsurfaceTransmittedFraction(profile.volumetricAnisotropy);
+        const float backProbability = profileWeight * transmittedFraction;
+        const bool acrossSheet = lobeRandom < diffuseProbability * backProbability;
+        const float hemisphereWeight = acrossSheet ? transmittedFraction : 1.0f - transmittedFraction;
+        const vec3 scattered = evalOpenPbrThinSubsurface(profile.volumetricAttenuationCoefficient, hemisphereWeight,
+          material.diffuseRoughness, ggxRoughness, material.baseReflectivity, lightDotView, localLight.z, cosView);
+        substrate = acrossSheet ? profileWeight * scattered : mix(substrate, scattered, profileWeight);
+        lobe.pdf *= acrossSheet ? backProbability : 1.0f - backProbability;
+        if (acrossSheet) {
+          materialSample.inputDirection = quaternionTransformVector(tangentToWorldSpaceQuaternion, vec3(localLight.xy, -localLight.z));
+          lobe.lobe = translucentLobeTypeDiffuseTransmission;
+          penetrateSurface = true;
+        }
+      } else {
+        // Indirect bounces use a local approximation of the closed diffusion profile.
+        const vec3 scattered = evalOpenPbrDiffuseThroughGloss(profile.volumetricAttenuationCoefficient,
+          0.0f, ggxRoughness, material.baseReflectivity, lightDotView, localLight.z, cosView);
+        substrate = mix(substrate, scattered, profileWeight);
+      }
+    }
+    materialSample.throughput = opaqueFraction * pi * substrate;
     return;
   }
 
   const float interfaceProbability = 1.0f - diffuseProbability;
   const float interfaceRandom = saturate((lobeRandom - diffuseProbability) / interfaceProbability);
-  translucentSurfaceMaterialInteractionCalcDielectricSample(material, interfaceRandom, randomState,
-    tangentToWorldSpaceQuaternion, ray, materialSample, lobe, insideMedium, penetrateSurface);
+  if (thinSubsurfaceCoverage > 0.0f) {
+    translucentSurfaceMaterialInteractionCalcThinSubsurfaceInterfaceSample(material, interfaceRandom, randomState,
+      ray, thinSubsurfaceCoverage, materialSample, lobe, insideMedium, penetrateSurface);
+  } else {
+    translucentSurfaceMaterialInteractionCalcDielectricSample(material, interfaceRandom, randomState,
+      tangentToWorldSpaceQuaternion, ray, materialSample, lobe, insideMedium, penetrateSurface);
+    if (lobe.lobe == translucentLobeTypeSpecularTransmission) {
+      materialSample.throughput *= 1.0f - opaqueFraction;
+    }
+  }
   lobe.pdf *= interfaceProbability;
-  // Specular reflection is shared. Only a ray entering the transmitting substrate pays its mix weight.
-  if (lobe.lobe == translucentLobeTypeSpecularTransmission)
-    materialSample.throughput *= 1.0f - opaqueFraction;
 }
 
 void translucentSurfaceMaterialInteractionCalcBaseSample(

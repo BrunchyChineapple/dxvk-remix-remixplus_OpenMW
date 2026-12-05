@@ -473,7 +473,8 @@ bool lightBvhSelect(
     return false;
   }
 
-  const bool isThinOpaqueSubsurface = isThinOpaqueSubsurfaceMaterial(opaqueSurfaceMaterialInteraction);
+  const bool isThinOpaqueSubsurface = isThinOpaqueSubsurfaceMaterial(opaqueSurfaceMaterialInteraction) ||
+    isOpenPbrThinSubsurfaceMaterial(opaqueSurfaceMaterialInteraction);
 #ifdef LIGHT_BVH_SELECT_PASS
   // With excludeDistant the distant loop's results are overwritten or never read below, so the loop is skipped.
   LightBvhContext ctx = lightBvhCreateContext(surfaceInteraction.position, surfaceInteraction.geometryNormal, isThinOpaqueSubsurface,

@@ -126,8 +126,13 @@ transmission weight 0.4 and subsurface weight 0.75, the substrate is 40% glass, 
 scattering and 15% glossy diffuse, beneath the shared dielectric reflection. Use the same
 subsurface color, radius, radius scale and anisotropy as on the opaque material.
 Direct lighting evaluates the diffusion profile at surface points. Indirect bounces use the
-profile color in a local diffuse approximation. Thin sheets use the existing transmission path.
-The mix uses the subsurface diffusion-profile setting.
+profile color in a local diffuse approximation. The mix uses the subsurface diffusion-profile setting.
+
+For a thin-walled material, subsurface color scatters diffusely on both sides of the sheet. The
+subsurface anisotropy splits that color between the two hemispheres. Zero splits it evenly and
+positive values favor transmission. The same diffuse roughness applies on both sides. The
+glass share retains its specular transmission and the sheet never opens a volume. Subsurface
+radius and radius scale apply only to closed materials. Straight shadow rays use the glass share.
 
 ### USD OpenPBR Surface nodes
 

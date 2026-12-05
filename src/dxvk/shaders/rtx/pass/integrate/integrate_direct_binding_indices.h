@@ -113,6 +113,7 @@
 #define INTEGRATE_DIRECT_SPLIT_FLAG_RTXDI      (1u << 1) // the local sample came from the RTXDI reservoir
 #define INTEGRATE_DIRECT_SPLIT_FLAG_SUN        (1u << 2) // a valid dedicated sun sample
 #define INTEGRATE_DIRECT_SPLIT_FLAG_ORIGIN     (1u << 3) // the origin plane holds the secondary surface's origin
+#define INTEGRATE_DIRECT_SPLIT_FLAG_THIN_SUBSURFACE (1u << 4) // shadow rays can leave either side
 
 // Aliased Inputs/Outputs
 

@@ -117,10 +117,16 @@ bool directIsDiffusionProfileSss(OpaqueSurfaceMaterialInteraction opaqueSurfaceM
 bool directIsThinOpaqueSubsurface(OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction)
 {
 #if INTEGRATE_DIRECT_LEAN_VISIBILITY
-  return false;
+  return isOpenPbrThinSubsurfaceMaterial(opaqueSurfaceMaterialInteraction);
 #else
-  return isThinOpaqueSubsurfaceMaterial(opaqueSurfaceMaterialInteraction);
+  return isThinOpaqueSubsurfaceMaterial(opaqueSurfaceMaterialInteraction) ||
+    isOpenPbrThinSubsurfaceMaterial(opaqueSurfaceMaterialInteraction);
 #endif
+}
+
+vec3 directSubsurfaceShadowNormal(OpaqueSurfaceMaterialInteraction material, MinimalSurfaceInteraction surface)
+{
+  return isOpenPbrThinSubsurfaceMaterial(material) ? surface.geometryNormal : material.shadingNormal;
 }
 
 void evalNEEPrimary(
@@ -199,7 +205,7 @@ void evalNEEPrimary(
       minimalRayInteraction.coneRadius, viewRay.spreadAngle, 1.0, geometryFlags.isViewModel, false,
       sharedSurfaceIndex, SharedTextureCoord[pixelCoordinate],
       isThinOpaqueSubsurface,
-      opaqueSurfaceMaterialInteraction.shadingNormal) :
+      directSubsurfaceShadowNormal(opaqueSurfaceMaterialInteraction, minimalSurfaceInteraction)) :
     occludedVisibility;
 
 #if !INTEGRATE_DIRECT_SSS_PROFILE
@@ -351,7 +357,7 @@ void evalDedicatedSunPrimary(
       minimalRayInteraction.coneRadius, viewRay.spreadAngle, 1.0, geometryFlags.isViewModel, false,
       sharedSurfaceIndex, SharedTextureCoord[pixelCoordinate],
       isThinOpaqueSubsurface,
-      opaqueSurfaceMaterialInteraction.shadingNormal);
+      directSubsurfaceShadowNormal(opaqueSurfaceMaterialInteraction, minimalSurfaceInteraction));
 
   hitDistance = visibility.hitDistance;
   contributionLuminance = 0.0f;
@@ -503,7 +509,8 @@ void sampleIndirectRayForFirstBounce(
   }
   else if (polymorphicSurfaceMaterialHasOpenPbrPartialDiffuse(primaryPolymorphicSurfaceMaterialInteraction))
   {
-    firstSampledLobeIsSpecular = firstRayPathSampledLobe != translucentLobeTypeDiffuseReflection;
+    firstSampledLobeIsSpecular = firstRayPathSampledLobe != translucentLobeTypeDiffuseReflection &&
+      firstRayPathSampledLobe != translucentLobeTypeDiffuseTransmission;
   }
 
   // Apply Russian Roulette prior to checking this ray path being valid to integrate
@@ -1087,6 +1094,10 @@ void integrateDirectShadePath(
       }
     }
 
+    if (isOpenPbrThinSubsurfaceMaterial(opaqueSurfaceMaterialInteraction)) {
+      header |= INTEGRATE_DIRECT_SPLIT_FLAG_THIN_SUBSURFACE;
+    }
+
     // No diffusion-profile SSS in these levels, so NEE runs exactly when the sample is valid.
     if (rtxdiLightSampleValid || risLightSampleValid)
     {
@@ -1200,6 +1211,7 @@ void integrateDirectTracePath(
   Ray primaryRay, MinimalRayInteraction primaryMinimalRayInteraction, MinimalSurfaceInteraction primarySurfaceInteraction)
 {
   const uint header = lightRecord.x;
+  const bool thinSubsurface = (header & INTEGRATE_DIRECT_SPLIT_FLAG_THIN_SUBSURFACE) != 0;
 
   vec3 diffuseLobeRadiance = vec3(0.0f, 0.0f, 0.0f);
   vec3 specularLobeRadiance = vec3(0.0f, 0.0f, 0.0f);
@@ -1233,8 +1245,8 @@ void integrateDirectTracePath(
         sampledTransportPortalIndex, geometryFlags.portalSpace, pomOpaqueSurfaceEncountered,
         primaryMinimalRayInteraction.coneRadius, primaryRay.spreadAngle, 1.0, geometryFlags.isViewModel, false,
         sharedSurfaceIndex, SharedTextureCoord[pixelCoordinate],
-        false,
-        vec3(0.0f));
+        thinSubsurface,
+        primarySurfaceInteraction.geometryNormal);
 
     lightHitDistance = visibility.hitDistance;
     const bool hasOpaqueHit = visibility.hasOpaqueHit;
@@ -1293,8 +1305,8 @@ void integrateDirectTracePath(
         invalidRayPortalIndex, geometryFlags.portalSpace, pomOpaqueSurfaceEncountered,
         primaryMinimalRayInteraction.coneRadius, primaryRay.spreadAngle, 1.0, geometryFlags.isViewModel, false,
         sharedSurfaceIndex, SharedTextureCoord[pixelCoordinate],
-        false,
-        vec3(0.0f));
+        thinSubsurface,
+        primarySurfaceInteraction.geometryNormal);
 
     const float sunHitDistance = sunVisibility.hitDistance;
     float sunLuminance = 0.0f;

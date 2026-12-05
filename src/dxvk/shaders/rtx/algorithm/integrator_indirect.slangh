@@ -725,13 +725,12 @@ void integratePathVertex(
       pathState.direction = sampledRay.direction;
       pathState.solidAnglePdf = solidAnglePdf;
 
-      // Classifies the lobe that generated this ray for skyIndirectRadianceScale. Only an opaque diffuse
-      // reflection or transmission opts in. Translucent (glass, water) lobes use a different enum and are
-      // never eligible, and an opaque alpha cutout (opacity transmission) is a straight-through view.
+      // Diffuse reflection and transmission gather sky radiance in both material classes.
       pathState.skyGatherEligible =
         ((materialType == surfaceMaterialTypeOpaque) &&
           (continuationLobe == opaqueLobeTypeDiffuseReflection || continuationLobe == opaqueLobeTypeDiffuseTransmission)) ||
-        ((materialType == surfaceMaterialTypeTranslucent) && continuationLobe == translucentLobeTypeDiffuseReflection);
+        ((materialType == surfaceMaterialTypeTranslucent) &&
+          (continuationLobe == translucentLobeTypeDiffuseReflection || continuationLobe == translucentLobeTypeDiffuseTransmission));
     }
     
     // Set the material medium index if a medium was entered or exited

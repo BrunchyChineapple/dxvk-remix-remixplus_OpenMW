@@ -32,6 +32,7 @@ static const uint8_t opaqueLobeTypeDiffuseTransmission = uint8_t(3u);
 static const uint8_t translucentLobeTypeSpecularReflection = uint8_t(0u);
 static const uint8_t translucentLobeTypeSpecularTransmission = uint8_t(1u);
 static const uint8_t translucentLobeTypeDiffuseReflection = uint8_t(2u);
+static const uint8_t translucentLobeTypeDiffuseTransmission = uint8_t(3u);
 
 struct MemoryPolymorphicSurfaceMaterial
 {

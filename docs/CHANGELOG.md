@@ -30,6 +30,11 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR thin-walled subsurface and transmission
+Thin OpenPBR sheets blend diffuse reflection and transmission with the specular glass share.
+Subsurface anisotropy steers the scattered light between the two sides without creating a volume.
+- Docs: [OpenPBR base materials](../documentation/OpenPbrOpaqueBase.md).
+
 ### OpenPBR subsurface and transmission mix
 Closed transmitting materials can mix a subsurface diffusion profile into their dielectric base.
 The traced profile supplies direct scattering and the transmitting portion retains refraction and volume transport.

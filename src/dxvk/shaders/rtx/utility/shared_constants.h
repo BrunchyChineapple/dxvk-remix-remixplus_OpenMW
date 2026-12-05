@@ -80,6 +80,7 @@ static const uint8_t surfaceMaterialTypeMask = uint8_t(0x3u);
 #define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_MASK 0x3F
 // Used only by an in-register direct-lighting adapter, outside the serialized mask.
 #define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING (1 << 6)
+#define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_THIN_SUBSURFACE (1 << 7)
 
 
 // Bits for the flags word of a surface material extension entry (SubsurfaceMaterial layout,

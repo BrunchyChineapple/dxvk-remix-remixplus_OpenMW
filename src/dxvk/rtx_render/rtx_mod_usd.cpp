@@ -825,7 +825,7 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     float anisotropy = 0.0f;
     float weight = 0.0f;
   };
-  const auto readOpenPbrSubsurface = [&]() {
+  const auto readOpenPbrSubsurface = [&](bool thinWalled) {
     OpenPbrSubsurface result;
     getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrSubsurfaceWeightToken()).Get(&result.weight);
     result.weight = std::clamp(finiteOr(result.weight, 0.0f), 0.0f, 1.0f);
@@ -840,11 +840,18 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     pxr::GfVec3f scale(1.0f, 0.5f, 0.25f);
     float radius = 1.0f;
     getOpenPbrAttribute(kColor).Get(&color);
-    getOpenPbrAttribute(kRadius).Get(&radius);
-    getOpenPbrAttribute(kRadiusScale).Get(&scale);
     getOpenPbrAttribute(kAnisotropy).Get(&result.anisotropy);
+    result.anisotropy = finiteOr(result.anisotropy, 0.0f);
     for (size_t i = 0; i < 3; ++i) {
       result.color[i] = std::clamp(finiteOr(color[i], 0.8f), 0.0f, 1.0f);
+    }
+    if (thinWalled) {
+      return result;
+    }
+
+    getOpenPbrAttribute(kRadius).Get(&radius);
+    getOpenPbrAttribute(kRadiusScale).Get(&scale);
+    for (size_t i = 0; i < 3; ++i) {
       scale[i] = std::isfinite(scale[i]) ? std::clamp(scale[i], 0.0f, 1.0f) : 1.0f;
     }
     if (!std::isfinite(radius) || radius <= 0.0f || scale == pxr::GfVec3f(0.0f)) {
@@ -852,15 +859,19 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     } else {
       result.radius = Vector3(scale[0], scale[1], scale[2]) * radius;
     }
-    result.anisotropy = finiteOr(result.anisotropy, 0.0f);
     return result;
   };
 
+  static const pxr::TfToken kThinWalled("inputs:openpbr_geometry_thin_walled");
+  bool thinWalled = false;
+  getOpenPbrAttribute(kThinWalled).Get(&thinWalled);
+  const auto profile = readOpenPbrSubsurface(thinWalled);
   static const pxr::TfToken kTransmissionWeight("inputs:openpbr_transmission_weight");
   float transmissionWeight = 0.0f;
-  const bool authoredTransmission = getOpenPbrAttribute(kTransmissionWeight).Get(&transmissionWeight);
-  const bool openPbrTransmission = materialType != RtSurfaceMaterialType::RayPortal && authoredTransmission &&
-    std::isfinite(transmissionWeight) && transmissionWeight > 0.0f;
+  getOpenPbrAttribute(kTransmissionWeight).Get(&transmissionWeight);
+  transmissionWeight = std::clamp(finiteOr(transmissionWeight, 0.0f), 0.0f, 1.0f);
+  const bool openPbrTransmission = materialType != RtSurfaceMaterialType::RayPortal &&
+    (transmissionWeight > 0.0f || (thinWalled && profile.weight > 0.0f));
   static const pxr::TfToken kBaseMetalness("inputs:openpbr_base_metalness");
   float metalness = 0.0f;
   const bool authoredMetalness = getOpenPbrAttribute(kBaseMetalness).Get(&metalness);
@@ -881,7 +892,6 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     static const pxr::TfToken kDepth("inputs:openpbr_transmission_depth");
     static const pxr::TfToken kColor("inputs:openpbr_transmission_color");
     static const pxr::TfToken kIor("inputs:openpbr_specular_ior");
-    static const pxr::TfToken kThinWalled("inputs:openpbr_geometry_thin_walled");
     static const pxr::TfToken kRoughness("inputs:openpbr_specular_roughness");
     static const pxr::TfToken kSpecularAnisotropy("inputs:openpbr_specular_roughness_anisotropy");
     static const pxr::TfToken kScatter("inputs:openpbr_transmission_scatter");
@@ -897,11 +907,9 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     float anisotropy = 0.0f;
     float dispersionScale = 0.0f;
     float abbeNumber = 20.0f;
-    bool thinWalled = false;
     getOpenPbrAttribute(kDepth).Get(&depthCm);
     getOpenPbrAttribute(kColor).Get(&color);
     getOpenPbrAttribute(kIor).Get(&ior);
-    getOpenPbrAttribute(kThinWalled).Get(&thinWalled);
     getOpenPbrAttribute(kRoughness).Get(&roughness);
     getOpenPbrAttribute(kSpecularAnisotropy).Get(&specularAnisotropy);
     getOpenPbrAttribute(kScatter).Get(&scatter);
@@ -952,15 +960,12 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
         material.setOpenPbrTransmissionAnisotropy(finiteOr(anisotropy, 0.0f));
       }
     }
-    material.setOpenPbrOpaqueFraction(1.0f - std::min(transmissionWeight, 1.0f));
-    if (!thinWalled && material.getOpenPbrOpaqueFraction() > 0.0f) {
-      const auto profile = readOpenPbrSubsurface();
-      if (profile.weight > 0.0f) {
-        material.setOpenPbrSubsurfaceColor(profile.color);
-        material.setOpenPbrSubsurfaceRadius(profile.radius);
-        material.setOpenPbrSubsurfaceAnisotropy(profile.anisotropy);
-        material.setOpenPbrSubsurfaceWeight(profile.weight);
-      }
+    material.setOpenPbrOpaqueFraction(1.0f - transmissionWeight);
+    if (profile.weight > 0.0f && transmissionWeight < 1.0f) {
+      material.setOpenPbrSubsurfaceColor(profile.color);
+      material.setOpenPbrSubsurfaceRadius(profile.radius);
+      material.setOpenPbrSubsurfaceAnisotropy(profile.anisotropy);
+      material.setOpenPbrSubsurfaceWeight(profile.weight);
     }
     material.setOpenPbrMetalness(metalness);
     const bool hasMetalnessImage = metalnessImage.ptr() != nullptr;
@@ -1066,8 +1071,7 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       }
     }
 
-    const auto profile = readOpenPbrSubsurface();
-    if (profile.weight > 0.0f) {
+    if (!thinWalled && profile.weight > 0.0f) {
       material.setSubsurfaceDiffusionProfile(true);
       material.setSubsurfaceTransmittanceColor(profile.color);
       material.setSubsurfaceRadius(profile.radius);

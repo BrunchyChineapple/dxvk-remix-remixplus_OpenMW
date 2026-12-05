@@ -61,3 +61,15 @@ vec3 evalOpenPbrDiffuseThroughGloss(vec3 albedo, float diffuseRoughness, float g
   const vec3 exit = 1.0f - saturate(evalSpecularAlbedoGGXSchlick(f0, ggxRoughness, nDotL));
   return entrance * exit * evalOpenPbrDiffuse(albedo, diffuseRoughness, lightDotView, nDotL, nDotV);
 }
+
+float openPbrThinSubsurfaceTransmittedFraction(float anisotropy)
+{
+  return 0.5f * (1.0f + clamp(anisotropy, -1.0f, 1.0f));
+}
+
+vec3 evalOpenPbrThinSubsurface(vec3 color, float hemisphereWeight, float diffuseRoughness,
+  float ggxRoughness, float baseReflectivity, float foldedLightDotView, float absNDotL, float nDotV)
+{
+  return (color * hemisphereWeight) * evalOpenPbrDiffuseThroughGloss(vec3(1.0f), diffuseRoughness,
+    ggxRoughness, baseReflectivity, foldedLightDotView, absNDotL, nDotV);
+}

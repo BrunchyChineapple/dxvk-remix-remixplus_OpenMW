@@ -122,6 +122,11 @@ bool isSubsurfaceDiffusionProfileMaterial(OpaqueSurfaceMaterialInteraction opaqu
   return opaqueSurfaceMaterialInteraction.subsurfaceMaterialInteraction.maxSampleRadius > 0.0h;
 }
 
+bool isOpenPbrThinSubsurfaceMaterial(OpaqueSurfaceMaterialInteraction material)
+{
+  return (material.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_THIN_SUBSURFACE) != 0;
+}
+
 bool isThinOpaqueSubsurfaceMaterial(OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction)
 {
   return opaqueSurfaceMaterialInteraction.subsurfaceMaterialInteraction.measurementDistance > 0.0h && !isSubsurfaceDiffusionProfileMaterial(opaqueSurfaceMaterialInteraction);
