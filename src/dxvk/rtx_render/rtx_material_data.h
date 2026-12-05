@@ -24,10 +24,13 @@
 #include <bitset>
 
 #include <string_view>
+#include <type_traits>
 
 #include "../../lssusd/mdl_helpers.h"
 
 #include "../../lssusd/usd_include_begin.h"
+#include <pxr/base/gf/vec2f.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/usd/usd/tokens.h>
 #include <pxr/usd/usd/prim.h>
@@ -213,6 +216,37 @@ constexpr bool isHashedOnlyWhenSet(std::string_view name) {
          name == "TextureOffset" || name == "TextureRotation" || name.rfind("OpenPbr", 0) == 0;
 }
 
+namespace dxvk {
+
+template <typename T>
+bool readUsdMaterialConstant(const pxr::VtValue& value, T& output) {
+  if constexpr (std::is_same_v<T, Vector2>) {
+    if (value.IsHolding<pxr::GfVec2f>()) {
+      const auto& v = value.UncheckedGet<pxr::GfVec2f>();
+      output = Vector2(v[0], v[1]);
+      return true;
+    }
+    if (!value.IsHolding<T>()) {
+      return false;
+    }
+  } else if constexpr (std::is_same_v<T, Vector3>) {
+    if (value.IsHolding<pxr::GfVec3f>()) {
+      const auto& v = value.UncheckedGet<pxr::GfVec3f>();
+      output = Vector3(v[0], v[1], v[2]);
+      return true;
+    }
+    if (!value.IsHolding<T>()) {
+      return false;
+    }
+  } else if (value.IsEmpty()) {
+    return false;
+  }
+  output = value.UncheckedGet<T>();
+  return true;
+}
+
+}
+
 #define WRITE_CTOR_ARGS(name, usd_attr, type, minVal, maxVal, defaultVal) \
       const type& name,
 
@@ -233,11 +267,11 @@ constexpr bool isHashedOnlyWhenSet(std::string_view name) {
 
 #define WRITE_CONSTANT_DESERIALIZER(name, usd_attr, type, minVal, maxVal, defaultVal) \
       if(shader.HasAttribute(get##name##Token())) { \
-        target.m_dirty.set(size_t(DirtyFlags::k_##name)); \
         pxr::VtValue val; \
         shader.GetAttribute(get##name##Token()).Get(&val); \
-        if(!val.IsEmpty()) \
-          target.m_##name = val.UncheckedGet<type>(); \
+        if (readUsdMaterialConstant(val, target.m_##name)) { \
+          target.m_dirty.set(size_t(DirtyFlags::k_##name)); \
+        } \
       }
 
 #define WRITE_TEXTURE_DESERIALIZER(name, usd_attr, type, minVal, maxVal, defaultVal) \
