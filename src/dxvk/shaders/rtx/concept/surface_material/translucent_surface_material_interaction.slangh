@@ -56,6 +56,13 @@ float translucentSurfaceMaterialInteractionEvalFresnel(
     : evalTranslucentSchlickFresnelTIR(material.baseReflectivity, eta, cosIncident);
 }
 
+uint translucentBaseParameters(TranslucentSurfaceMaterial material, uint profileIndex)
+{
+  return profileIndex == SURFACE_INDEX_INVALID
+    ? material.openPbrDiffuseParametersOrSubsurfaceIndex
+    : surfaceMaterialExtensions[profileIndex].data[2].z;
+}
+
 // Translucent Surface Material Interaction Functions
 
 TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreate(
@@ -182,7 +189,8 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   if (!openPbrTransmission)
     transmittanceColor = translucentSurfaceMaterialInteractionResolveTransmittanceColor(transmittanceColor);
   diffuseColor = gammaToLinear(diffuseColor);
-  const vec4 diffuseParameters = unpackUnorm4x8(translucentSurfaceMaterial.openPbrDiffuseParameters);
+  const uint profileIndex = translucentSubsurfaceMaterialIndex(translucentSurfaceMaterial);
+  const vec4 diffuseParameters = unpackUnorm4x8(translucentBaseParameters(translucentSurfaceMaterial, profileIndex));
   if (hasOpenPbrBase) {
     diffuseColor = gammaToLinear(diffuseParameters.rgb);
     if (transmittanceOrDiffuseLoaded) {
@@ -237,6 +245,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.opaqueFraction = translucentSurfaceMaterial.opaqueFraction;
   translucentSurfaceMaterialInteraction.metalness = metalness;
   translucentSurfaceMaterialInteraction.diffuseRoughness = diffuseParameters.a;
+  translucentSurfaceMaterialInteraction.openPbrSubsurfaceMaterialIndex = profileIndex;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
 
 #ifdef RAY_TRACING_PRIMARY_RAY
@@ -275,7 +284,11 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.openPbrLayers = polymorphicSurfaceMaterialInteraction.i32data1;
   translucentSurfaceMaterialInteraction.perceptualRoughness = polymorphicSurfaceMaterialInteraction.fdata5;
   translucentSurfaceMaterialInteraction.flags = polymorphicSurfaceMaterialInteraction.bdata0;
-  translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex = polymorphicSurfaceMaterialInteraction.idata0;
+  const uint sourceIndex = polymorphicSurfaceMaterialInteraction.idata0 & SURFACE_INDEX_MAX_VALUE;
+  translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex = sourceIndex;
+  translucentSurfaceMaterialInteraction.openPbrSubsurfaceMaterialIndex =
+    (polymorphicSurfaceMaterialInteraction.idata0 & kTranslucentInteractionHasOpenPbrSubsurface) != 0
+      ? surfaceMaterials[sourceIndex].data[3].z : SURFACE_INDEX_INVALID;
   translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor = polymorphicSurfaceMaterialInteraction.idata1;
 
   return translucentSurfaceMaterialInteraction;
@@ -322,7 +335,9 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.iorSpread = translucentSurfaceMaterial.iorSpread;
   translucentSurfaceMaterialInteraction.openPbrLayers = translucentSurfaceMaterial.openPbrLayers;
   translucentSurfaceMaterialInteraction.opaqueFraction = translucentSurfaceMaterial.opaqueFraction;
-  translucentSurfaceMaterialInteraction.diffuseRoughness = unpackUnorm4x8(translucentSurfaceMaterial.openPbrDiffuseParameters).a;
+  const uint profileIndex = translucentSubsurfaceMaterialIndex(translucentSurfaceMaterial);
+  translucentSurfaceMaterialInteraction.openPbrSubsurfaceMaterialIndex = profileIndex;
+  translucentSurfaceMaterialInteraction.diffuseRoughness = unpackUnorm4x8(translucentBaseParameters(translucentSurfaceMaterial, profileIndex)).a;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
   translucentSurfaceMaterialInteraction.baseReflectivity = translucentSurfaceMaterial.baseReflectivity;
   translucentSurfaceMaterialInteraction.refractiveIndex = translucentSurfaceMaterial.refractiveIndex;
@@ -966,9 +981,19 @@ void translucentSurfaceMaterialInteractionCalcDielectricBaseSample(
     const vec3 localLight = calcCosineHemisphereDirectionSample(u, materialSample.solidAnglePdf);
     materialSample.inputDirection = quaternionTransformVector(tangentToWorldSpaceQuaternion, localLight);
     const float ggxRoughness = max(square(material.perceptualRoughness), materialMinimumRoughness);
-    materialSample.throughput = opaqueFraction * pi * evalOpenPbrDiffuseThroughGloss(
-      material.diffuseColor, material.diffuseRoughness, ggxRoughness, material.baseReflectivity,
-      dot(materialSample.inputDirection, ray.viewDirection), localLight.z, cosView);
+    const float lightDotView = dot(materialSample.inputDirection, ray.viewDirection);
+    vec3 substrate = evalOpenPbrDiffuseThroughGloss(material.diffuseColor, material.diffuseRoughness,
+      ggxRoughness, material.baseReflectivity, lightDotView, localLight.z, cosView);
+    const uint profileIndex = material.openPbrSubsurfaceMaterialIndex;
+    if (profileIndex != SURFACE_INDEX_INVALID && cb.sssArgs.enableDiffusionProfile) {
+      // Indirect bounces use a local approximation of the diffusion profile.
+      const SubsurfaceMaterial profile = subsurfaceMaterialCreate(surfaceMaterialExtensions[profileIndex]);
+      const float profileWeight = openPbrSubsurfaceWeight(loadOpenPbrOptics(profileIndex));
+      const vec3 scattered = evalOpenPbrDiffuseThroughGloss(profile.volumetricAttenuationCoefficient,
+        0.0f, ggxRoughness, material.baseReflectivity, lightDotView, localLight.z, cosView);
+      substrate = mix(substrate, scattered, profileWeight);
+    }
+    materialSample.throughput = opaqueFraction * pi * substrate;
     lobe.lobe = translucentLobeTypeDiffuseReflection;
     lobe.pdf = diffuseProbability;
     return;

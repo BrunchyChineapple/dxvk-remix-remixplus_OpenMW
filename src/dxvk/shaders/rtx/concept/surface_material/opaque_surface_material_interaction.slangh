@@ -61,9 +61,14 @@ float openPbrFilmWeight(OpaqueSurfaceMaterialInteraction material)
   return float(material.openPbrOptics & 0xffu) / 255.0f;
 }
 
+float openPbrSubsurfaceWeight(uint optics)
+{
+  return float((optics >> 16) & 0xffu) / 255.0f;
+}
+
 float openPbrSubsurfaceWeight(OpaqueSurfaceMaterialInteraction material)
 {
-  return float((material.openPbrOptics >> 16) & 0xffu) / 255.0f;
+  return openPbrSubsurfaceWeight(material.openPbrOptics);
 }
 
 float diffusionProfileCoverage(OpaqueSurfaceMaterialInteraction material)
@@ -2356,17 +2361,27 @@ float opaqueSurfaceMaterialInteractionCalcSolidAnglePdf(
 
 
 SurfaceMaterialInteractionSplitWeight openPbrMixedBaseProjectedWeight(
-  OpaqueSurfaceMaterialInteraction material, MinimalRayInteraction ray, vec3 light)
+  OpaqueSurfaceMaterialInteraction material, MinimalRayInteraction ray, vec3 light, bool approximate)
 {
   const float nDotL = dot(material.shadingNormal, light);
   const float nDotV = dot(material.shadingNormal, ray.viewDirection);
   SurfaceMaterialInteractionSplitWeight weight = (SurfaceMaterialInteractionSplitWeight)0;
-  if (nDotL <= 0.0f || nDotV <= 0.0f) {
+  if (nDotV <= 0.0f) {
     return weight;
   }
 
-  const vec2 baseParameters = unpackFloat2x16(material.openPbrOptics);
-  weight.diffuseReflectionWeight = material.opacity * nDotL * evalOpenPbrDiffuseThroughGloss(
+  const vec4 baseParameters = unpackUnorm4x8(material.openPbrOptics);
+  const float profileCoverage = baseParameters.z;
+  if (approximate && profileCoverage > 0.0f) {
+    // Light proposals need support over both sides of the profile.
+    const SubsurfaceMaterial profile = subsurfaceMaterialCreate(material.subsurfaceMaterialInteraction);
+    weight.diffuseReflectionWeight = (profileCoverage * abs(nDotL) / pi) * profile.volumetricAttenuationCoefficient;
+  }
+  if (nDotL <= 0.0f) {
+    return weight;
+  }
+
+  weight.diffuseReflectionWeight += max(material.opacity - profileCoverage, 0.0f) * nDotL * evalOpenPbrDiffuseThroughGloss(
     material.albedo, baseParameters.x, material.isotropicRoughness, material.baseReflectivity.x,
     dot(light, ray.viewDirection), nDotL, nDotV);
 
@@ -2402,7 +2417,7 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcApprox
   vec3 inputDirection)
 {
   if ((opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0) {
-    return openPbrMixedBaseProjectedWeight(opaqueSurfaceMaterialInteraction, minimalRayInteraction, inputDirection);
+    return openPbrMixedBaseProjectedWeight(opaqueSurfaceMaterialInteraction, minimalRayInteraction, inputDirection, true);
   }
 
   const vec3 microfacetNormal = normalize(inputDirection + minimalRayInteraction.viewDirection);
@@ -2485,7 +2500,7 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjec
   vec3 inputDirection)
 {
   if ((opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0) {
-    return openPbrMixedBaseProjectedWeight(opaqueSurfaceMaterialInteraction, minimalRayInteraction, inputDirection);
+    return openPbrMixedBaseProjectedWeight(opaqueSurfaceMaterialInteraction, minimalRayInteraction, inputDirection, false);
   }
 
   const vec4 tangentToWorldSpaceQuaternion =

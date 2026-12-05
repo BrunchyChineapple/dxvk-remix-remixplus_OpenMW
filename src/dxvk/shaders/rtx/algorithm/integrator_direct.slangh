@@ -282,7 +282,8 @@ void evalNEEPrimary(
 
   // SSS is a generic version for diffuse, remove the diffuse lobe when SSS is enabled to avoid duplication.
   const float profileCoverage = isDiffusionProfileSss ? diffusionProfileCoverage(opaqueSurfaceMaterialInteraction) : 0.0f;
-  const vec3 diffuseLobeWeight = (1.0f - profileCoverage) * splitWeight.diffuseReflectionWeight;
+  const bool mixedBase = (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0;
+  const vec3 diffuseLobeWeight = (mixedBase ? 1.0f : 1.0f - profileCoverage) * splitWeight.diffuseReflectionWeight;
   const vec3 specularLobeWeight = splitWeight.specularReflectionWeight;
   const vec3 diffuseTransmissionLobeWeight = splitWeight.diffuseTransmissionWeight;
 
@@ -373,7 +374,8 @@ void evalDedicatedSunPrimary(
   }
 
   const float profileCoverage = isDiffusionProfileSss ? diffusionProfileCoverage(opaqueSurfaceMaterialInteraction) : 0.0f;
-  const vec3 diffuseLobeWeight = (1.0f - profileCoverage) * splitWeight.diffuseReflectionWeight;
+  const bool mixedBase = (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0;
+  const vec3 diffuseLobeWeight = (mixedBase ? 1.0f : 1.0f - profileCoverage) * splitWeight.diffuseReflectionWeight;
   const vec3 commonLightThroughput = (invSelectionPdf / lightSample.solidAnglePdf) * vec3(visibility.attenuation);
 
   const vec3 diffuseRadiance = lightSample.radiance * (diffuseLobeWeight + splitWeight.diffuseTransmissionWeight) * commonLightThroughput;

@@ -1351,7 +1351,8 @@ struct RtTranslucentSurfaceMaterial {
     const Vector3& openPbrTransmissionScatter = Vector3(0.0f), float openPbrTransmissionAnisotropy = 0.0f,
     float openPbrSpecularAnisotropy = 0.0f, float openPbrIorSpread = 0.0f, uint32_t openPbrLayers = 0u,
     float openPbrOpaqueFraction = 0.0f, uint32_t openPbrDiffuseParameters = 0u, bool diffuseTextureIsSrgb = false,
-    float openPbrMetalness = 0.0f, uint32_t metalnessTextureIndex = kSurfaceMaterialInvalidTextureIndex) :
+    float openPbrMetalness = 0.0f, uint32_t metalnessTextureIndex = kSurfaceMaterialInvalidTextureIndex,
+    uint32_t subsurfaceMaterialIndex = SURFACE_INDEX_INVALID) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
@@ -1370,7 +1371,8 @@ struct RtTranslucentSurfaceMaterial {
     m_packedOpaqueFraction(openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrOpaqueFraction) : 0u),
     m_packedMetalness(openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrMetalness) : 0u),
     m_metalnessTextureIndex(static_cast<uint16_t>(metalnessTextureIndex)),
-    m_diffuseTextureIsSrgb(openPbrDiffuseParameters != 0u && diffuseTextureIsSrgb)
+    m_diffuseTextureIsSrgb(openPbrDiffuseParameters != 0u && diffuseTextureIsSrgb),
+    m_subsurfaceMaterialIndex(subsurfaceMaterialIndex)
   {
     if (openPbrTransmissionMode == 1 && !isThinWalled) {
       m_packedScatter[0] = glm::packHalf1x16(openPbrTransmissionScatter.x);
@@ -1409,6 +1411,9 @@ struct RtTranslucentSurfaceMaterial {
     }
     if (m_packedMetalness || m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex) {
       flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC;
+    }
+    if (m_subsurfaceMaterialIndex != SURFACE_INDEX_INVALID) {
+      flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_SUBSURFACE;
     }
 
     // data[0- 1]
@@ -1465,8 +1470,9 @@ struct RtTranslucentSurfaceMaterial {
     writeGPUHelper(data, offset, m_packedOpaqueFraction);
     // data[26 - 27]: coat weight, coat roughness, fuzz weight and fuzz roughness
     writeGPUHelperExplicit<4>(data, offset, m_openPbrLayers);
-    // data[28 - 29]: gamma-encoded diffuse color and linear diffuse roughness
-    writeGPUHelperExplicit<4>(data, offset, m_openPbrDiffuseParameters);
+    // data[28 - 29]: either the base parameters or the extension that carries them and the profile.
+    writeGPUHelperExplicit<4>(data, offset, m_subsurfaceMaterialIndex == SURFACE_INDEX_INVALID
+      ? m_openPbrDiffuseParameters : m_subsurfaceMaterialIndex);
     // data[30 - 31]: metalness constant and optional texture index
     writeGPUHelper(data, offset, m_packedMetalness);
     writeGPUHelper(data, offset, m_metalnessTextureIndex);
@@ -1494,6 +1500,7 @@ struct RtTranslucentSurfaceMaterial {
   // Read-only access for the material census.
   bool getIsThinWalled() const { return m_isThinWalled; }
   uint32_t getSamplerIndex() const { return m_samplerIndex; }
+  uint32_t getSubsurfaceMaterialIndex() const { return m_subsurfaceMaterialIndex; }
 
   template<typename Fn>
   void forEachTextureIndex(Fn&& fn) const {
@@ -1512,7 +1519,7 @@ private:
 
   void updateCachedHash() {
     static_assert(
-      sizeof(*this) == 120,
+      sizeof(*this) == 128,
       "add new member for hashing if needed: add a MEMBER into the struct + add a VALUE into the list-init"
     );
     struct HashStruct {
@@ -1570,6 +1577,9 @@ private:
       if (m_packedMetalness || m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex) {
         const uint16_t metalness[] = { m_packedMetalness, m_metalnessTextureIndex };
         m_cachedHash = XXH64(metalness, sizeof(metalness), m_cachedHash);
+      }
+      if (m_subsurfaceMaterialIndex != SURFACE_INDEX_INVALID) {
+        m_cachedHash = XXH64(&m_subsurfaceMaterialIndex, sizeof(m_subsurfaceMaterialIndex), m_cachedHash);
       }
       if (m_packedOpaqueFraction || m_packedMetalness || m_metalnessTextureIndex != kSurfaceMaterialInvalidTextureIndex) {
         m_cachedHash = XXH64(&m_packedOpaqueFraction, sizeof(m_packedOpaqueFraction), m_cachedHash);
@@ -1633,6 +1643,7 @@ private:
   uint16_t m_packedMetalness;
   uint16_t m_metalnessTextureIndex;
   bool m_diffuseTextureIsSrgb;
+  uint32_t m_subsurfaceMaterialIndex;
 };
 
 struct RtRayPortalSurfaceMaterial {
@@ -1801,7 +1812,8 @@ struct RtSubsurfaceMaterial {
     // SURFACE_MATERIAL_EXTENSION_FLAG_TRANSMITTANCE_* bits (rtx.subsurface.transmittanceFollowsAlbedo).
     const uint8_t transmittanceFlags = 0,
     const uint32_t openPbrLayers = 0,
-    const uint32_t openPbrOptics = 0)
+    const uint32_t openPbrOptics = 0,
+    const uint32_t openPbrDiffuseParameters = 0)
     :
     m_subsurfaceTransmittanceTextureIndex(subsurfaceTransmittanceTextureIndex),
     m_subsurfaceThicknessTextureIndex(subsurfaceThicknessTextureIndex),
@@ -1822,7 +1834,8 @@ struct RtSubsurfaceMaterial {
     m_hasAlbedoTint { hasAlbedoTint },
     m_transmittanceFlags { transmittanceFlags },
     m_openPbrLayers { openPbrLayers },
-    m_openPbrOptics { openPbrOptics }
+    m_openPbrOptics { openPbrOptics },
+    m_openPbrDiffuseParameters { openPbrDiffuseParameters }
   {
     updateCachedHash();
   }
@@ -1895,8 +1908,10 @@ struct RtSubsurfaceMaterial {
     writeGPUHelperExplicit<2>(data, offset, m_openPbrLayers >> 16);
     writeGPUHelperExplicit<4>(data, offset, m_openPbrOptics);
 
-    // data[20-31]
-    writeGPUPadding<24>(data, offset);
+    // data[20-21]: base color and diffuse roughness of a transmitting OpenPBR base.
+    writeGPUHelperExplicit<4>(data, offset, m_openPbrDiffuseParameters);
+    // data[22-31]
+    writeGPUPadding<20>(data, offset);
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
 
@@ -1971,7 +1986,7 @@ private:
 
   void updateCachedHash() {
     static_assert(
-      sizeof(*this) == 96,
+      sizeof(*this) == 104,
       "add new member for hashing if needed: add a MEMBER into the struct + add a VALUE into the list-init"
     );
     struct HashStruct {
@@ -2015,6 +2030,9 @@ private:
     if (m_openPbrOptics) {
       m_cachedHash = XXH64(&m_openPbrOptics, sizeof(m_openPbrOptics), m_cachedHash);
     }
+    if (m_openPbrDiffuseParameters) {
+      m_cachedHash = XXH64(&m_openPbrDiffuseParameters, sizeof(m_openPbrDiffuseParameters), m_cachedHash);
+    }
   }
 
   // Thin Opaque Textures Index (Shared with SSS)
@@ -2043,6 +2061,7 @@ private:
   uint8_t m_transmittanceFlags;
   uint32_t m_openPbrLayers;
   uint32_t m_openPbrOptics;
+  uint32_t m_openPbrDiffuseParameters;
 
   XXH64_hash_t m_cachedHash;
 };

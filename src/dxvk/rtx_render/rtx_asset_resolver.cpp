@@ -34,7 +34,7 @@ namespace dxvk {
     static_assert(Size == Expected, "a material struct changed: check whether its hashed fields (material keys) changed");
   };
   [[maybe_unused]] CheckMaterialKeyFields<sizeof(OpaqueMaterialData), 768> kOpaqueKeyFields;
-  [[maybe_unused]] CheckMaterialKeyFields<sizeof(TranslucentMaterialData), 320> kTranslucentKeyFields;
+  [[maybe_unused]] CheckMaterialKeyFields<sizeof(TranslucentMaterialData), 352> kTranslucentKeyFields;
   [[maybe_unused]] CheckMaterialKeyFields<sizeof(RayPortalMaterialData), 136> kPortalKeyFields;
 
 } // namespace dxvk

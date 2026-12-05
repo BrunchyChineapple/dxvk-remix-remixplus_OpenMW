@@ -206,15 +206,15 @@ namespace dxvk {
     mode |= args.debugView != 0 ? RtFrameFeatures::kModeDebugView : 0u;
     f.mode = mode;
 
-    // With diffusion profiles on, the SSS extension (and so class 2) exists exactly when the SSS TLAS is built.
-    // Logged when the agreement changes, at most once per 300 frames.
+    // Class 2 requires a diffusion-profile TLAS. Translucent mixtures also appear in that TLAS.
+    // Log changes at most once per 300 frames.
     if (f.counts.coreClassesValid && args.sssArgs.enableDiffusionProfile) {
       const bool classSss = f.counts.coreClasses[2] > 0;
       const bool sssTlas = (scene & RtFrameFeatures::kSceneSssTlas) != 0;
-      const int32_t state = classSss == sssTlas ? 0 : 1;
+      const int32_t state = classSss && !sssTlas ? 1 : 0;
       if (state != s_classSssState && (s_classSssLogFrame == UINT32_MAX || frameId - s_classSssLogFrame >= 300)) {
         Logger::info(str::format("[CoreMaterial] classSss=", f.counts.coreClasses[2], " sssTlas=", sssTlas ? 1 : 0,
-                                 state != 0 ? " MISMATCH" : " match", " (frame ", frameId, ")"));
+                                 state != 0 ? " MISMATCH" : " consistent", " (frame ", frameId, ")"));
         s_classSssState = state;
         s_classSssLogFrame = frameId;
       }

@@ -43,6 +43,12 @@ TranslucentSurfaceMaterial translucentSurfaceMaterialCreate(MemoryPolymorphicSur
   }
 }
 
+uint translucentSubsurfaceMaterialIndex(TranslucentSurfaceMaterial material)
+{
+  return (material.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_SUBSURFACE) != 0
+    ? material.openPbrDiffuseParametersOrSubsurfaceIndex : SURFACE_INDEX_INVALID;
+}
+
 // The eta argument is incident IOR divided by transmitted IOR.
 // Cauchy's equation calibrated to the Fraunhofer d, F and C lines.
 float evalOpenPbrDispersedIor(float ior, float iorSpread, float wavelength)

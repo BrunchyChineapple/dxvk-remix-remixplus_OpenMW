@@ -121,7 +121,13 @@ and scales substrate throughput by the amount that passes through each layer tra
 uses the default IOR and both layers share the glass shading normal. Glass layers use the indirect
 path tracer and a directional attenuation approximation.
 
-Subsurface scattering still uses the opaque material path.
+A closed volume can mix its subsurface diffusion profile and glass. For a nonmetallic material at
+transmission weight 0.4 and subsurface weight 0.75, the substrate is 40% glass, 45% subsurface
+scattering and 15% glossy diffuse, beneath the shared dielectric reflection. Use the same
+subsurface color, radius, radius scale and anisotropy as on the opaque material.
+Direct lighting evaluates the diffusion profile at surface points. Indirect bounces use the
+profile color in a local diffuse approximation. Thin sheets use the existing transmission path.
+The mix uses the subsurface diffusion-profile setting.
 
 ### USD OpenPBR Surface nodes
 

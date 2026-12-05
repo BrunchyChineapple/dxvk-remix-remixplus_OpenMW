@@ -53,8 +53,10 @@ MemoryPolymorphicSurfaceMaterial coreSurfaceMaterialTranslucentMemory(uint surfa
     memory.data[i] = coreMaterialRows[cb.coreMaterialTable][surfaceIndex * 4 + i];
   }
   const uint2 finalWords = coreMaterialRows[cb.coreMaterialTable][surfaceIndex * 4 + 3].xy;
-  const bool metallic = (memory.data[0].x & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC) != 0;
-  const uint2 baseParameters = (finalWords.x >> 16) != 0u || metallic
+  const uint extensionFlags = TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_METALLIC |
+    TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_SUBSURFACE;
+  const bool hasBaseExtension = (memory.data[0].x & extensionFlags) != 0;
+  const uint2 baseParameters = (finalWords.x >> 16) != 0u || hasBaseExtension
     ? surfaceMaterials[surfaceIndex].data[3].zw : uint2(0u);
   memory.data[3] = uint4(finalWords, baseParameters);
   return memory;

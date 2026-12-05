@@ -160,8 +160,8 @@ struct TranslucentSurfaceMaterial
   float16_t opaqueFraction;
   // 26-27: OpenPBR coat and fuzz controls
   uint32_t openPbrLayers;
-  // 28-29: OpenPBR base color (gamma) and diffuse roughness
-  uint32_t openPbrDiffuseParameters;
+  // 28-29: OpenPBR base parameters or an extension index when the subsurface flag is set.
+  uint32_t openPbrDiffuseParametersOrSubsurfaceIndex;
   // 30-31: OpenPBR metalness constant and texture
   float16_t metalness;
   uint16_t metalnessTextureIndex;
@@ -255,6 +255,9 @@ struct MemoryDecalMaterialInteraction
   f16vec3 emissiveRadiance;
 };
 
+// A translucent interaction stores its source index in the lower SURFACE_INDEX_BIT_COUNT bits of idata0.
+static const uint kTranslucentInteractionHasOpenPbrSubsurface = 1u << 31;
+
 struct TranslucentSurfaceMaterialInteraction
 {
   vec3 shadingNormal;
@@ -265,6 +268,7 @@ struct TranslucentSurfaceMaterialInteraction
   float opaqueFraction;
   float metalness;
   float diffuseRoughness;
+  uint openPbrSubsurfaceMaterialIndex;
   float normalDetail; // 1.0 - dot(shadingNormal, interpolatedNormal)
 
   float baseReflectivity;

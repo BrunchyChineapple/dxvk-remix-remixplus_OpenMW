@@ -41,6 +41,28 @@ SssDiffusionProfileResult createEmptySssDiffusionProfileResult()
   return sssDiffusionProfileResult;
 }
 
+uint loadSurfaceSubsurfaceIndex(uint surfaceIndex)
+{
+  if (surfaceIndex == SURFACE_INDEX_INVALID) {
+    return SURFACE_INDEX_INVALID;
+  }
+  const MemoryPolymorphicSurfaceMaterial material = surfaceMaterials[surfaceIndex];
+  const uint type = material.data[0].x & surfaceMaterialTypeMask;
+  if (type == surfaceMaterialTypeOpaque) {
+    return opaqueSurfaceMaterialCreate(material).subsurfaceMaterialIndex;
+  }
+  if (type == surfaceMaterialTypeTranslucent) {
+    return translucentSubsurfaceMaterialIndex(translucentSurfaceMaterialCreate(material));
+  }
+  return SURFACE_INDEX_INVALID;
+}
+
+uint8_t subsurfaceProfileRayMask(OpaqueSurfaceMaterialInteraction material)
+{
+  return uint8_t(OBJECT_MASK_OPAQUE |
+    ((material.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0 ? OBJECT_MASK_TRANSLUCENT : 0));
+}
+
 SssTracingResult traceSssRay(
   const Ray sssSampleRay,
   const uint8_t rayMask,
@@ -61,19 +83,22 @@ SssTracingResult traceSssRay(
   // Construct hit info from the hit
   RAY_HIT_INFO_CREATE_RAY_QUERY_COMMITTED(rayHitInfo, rayQuery)
 
+  SssTracingResult sssTracingResult = (SssTracingResult)0;
+  sssTracingResult.subsurfaceMaterialIndex = SURFACE_INDEX_INVALID;
+  if (!rayHitInfo.hasHit) {
+    sssTracingResult.hitDistance = -1.0f;
+    return sssTracingResult;
+  }
+
   // Resolve normal and TexCoord
   RayInteraction sssRayInteraction = rayInteractionCreate(sssSampleRay, rayHitInfo);
   Surface sssSampleSurface = surfaces[sssRayInteraction.surfaceIndex];
   SurfaceInteraction surfaceInteraction =
     surfaceInteractionCreate<SurfaceGenerateTangents>(sssSampleSurface, sssRayInteraction, sssSampleRay);
 
-  const OpaqueSurfaceMaterial sssOpaqueSurfaceMaterial = opaqueSurfaceMaterialCreate(surfaceMaterials[sssRayInteraction.surfaceIndex]);
-
-  // Construct sss tracing result
-  SssTracingResult sssTracingResult;
-  sssTracingResult.hasHit = rayHitInfo.hasHit;
-  sssTracingResult.hitDistance = sssTracingResult.hasHit ? rayHitInfo.hitDistance : -1.0f;
-  sssTracingResult.subsurfaceMaterialIndex = sssTracingResult.hasHit ? sssOpaqueSurfaceMaterial.subsurfaceMaterialIndex : SURFACE_INDEX_INVALID;
+  sssTracingResult.hasHit = true;
+  sssTracingResult.hitDistance = rayHitInfo.hitDistance;
+  sssTracingResult.subsurfaceMaterialIndex = loadSurfaceSubsurfaceIndex(sssRayInteraction.surfaceIndex);
   sssTracingResult.sssMinimalSurfaceInteraction.position = surfaceInteraction.position;
   sssTracingResult.sssMinimalSurfaceInteraction.positionError = surfaceInteraction.positionError;
   sssTracingResult.sssMinimalSurfaceInteraction.geometryNormal = surfaceInteraction.geometryNormal;
@@ -127,7 +152,14 @@ SssDiffusionProfileResult evalSssDiffusionProfile(
 
   uint16_t validSampleCount = 0;
 
-  const uint primarySubsurfaceMaterialIndex = opaqueSurfaceMaterialCreate(surfaceMaterials[primarySurfaceIndex]).subsurfaceMaterialIndex;
+  const uint primarySubsurfaceMaterialIndex = loadSurfaceSubsurfaceIndex(primarySurfaceIndex);
+  if (primarySubsurfaceMaterialIndex == SURFACE_INDEX_INVALID) {
+    return createEmptySssDiffusionProfileResult();
+  }
+  const bool mixedBase = (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0;
+  const bool layered = mixedBase && opaqueSurfaceMaterialInteraction.openPbrLayers != 0u;
+  const OpenPbrLayers layers = unpackOpenPbrLayers(opaqueSurfaceMaterialInteraction.openPbrLayers);
+  const uint8_t profileMask = subsurfaceProfileRayMask(opaqueSurfaceMaterialInteraction);
 
   // Randomly sample N positions on the surface near the center, evaluate the diffusion profile weight and BSSRDF, and do intergration to calculate the scattered radiance
   [unroll]
@@ -149,7 +181,7 @@ SssDiffusionProfileResult evalSssDiffusionProfile(
     sssSampleRay.direction = -diskNormalWorldSpace; // Shooting a ray from sample disk towards the surface
     sssSampleRay.tMax = max(maxSampleRadius * 2.0f, 0.1f);
 
-    const SssTracingResult sssTracingResult = traceSssRay(sssSampleRay, OBJECT_MASK_OPAQUE, RAY_FLAG_CULL_BACK_FACING_TRIANGLES);
+    const SssTracingResult sssTracingResult = traceSssRay(sssSampleRay, profileMask, RAY_FLAG_CULL_BACK_FACING_TRIANGLES);
 
     // Skip this sample if the ray misses or hits a different material than the center material.
     // tMax restricts the ray distance to a local region, mitigating the risk of sampling other meshes.
@@ -176,7 +208,7 @@ SssDiffusionProfileResult evalSssDiffusionProfile(
     bool risLightSampleValid = false;
     uint8_t sampledTransportPortalIndex = invalidRayPortalIndex;
     uint16_t lightIdx = kInvalidLightIdx;
-    if (cb.enableRtxdi && geometryFlags.primarySelectedIntegrationSurface && sampleInsideScreen)
+    if (!mixedBase && cb.enableRtxdi && geometryFlags.primarySelectedIntegrationSurface && sampleInsideScreen)
     {
       // Select and sample a light for NEE via RTXDI
       rtxdiLightSampleValid = sampleLightRTXDI(
@@ -239,7 +271,8 @@ SssDiffusionProfileResult evalSssDiffusionProfile(
     const vec3 inputDirection = visibility.rayDirection;
     const float /* n.l */ normalDotInputDirection = max(dot(inputDirection, shadingNormal), 0.0f);
 
-    sssScatteringWeight += RTXCR_EvalBssrdf(subsurfaceSample, float3(sssLightSample.radiance), float(normalDotInputDirection)) * commonLightThroughput;
+    const float incoming = layered ? openPbrGlassLayerTransmittance(layers, normalDotInputDirection) : 1.0f;
+    sssScatteringWeight += incoming * RTXCR_EvalBssrdf(subsurfaceSample, float3(sssLightSample.radiance), float(normalDotInputDirection)) * commonLightThroughput;
 
     ++validSampleCount;
   }
@@ -265,7 +298,10 @@ SssDiffusionProfileResult evalSssDiffusionProfile(
     pixelCoordinate, randomState) : 0.0f.rrr;
 
   SssDiffusionProfileResult sssDiffusionProfileResult;
-  sssDiffusionProfileResult.scatteringWeight = sssScatteringWeight / (float)(MAX_SSS_SAMPLE_COUNT) + singleScatteringTransmission;
+  const float outgoing = layered ? openPbrGlassLayerTransmittance(layers,
+    saturate(dot(opaqueSurfaceMaterialInteraction.shadingNormal, minimalRayInteraction.viewDirection))) : 1.0f;
+  sssDiffusionProfileResult.scatteringWeight = outgoing *
+    (sssScatteringWeight / (float)(MAX_SSS_SAMPLE_COUNT) + singleScatteringTransmission);
   sssDiffusionProfileResult.allSamplesHaveHit = (validSampleCount == 0) && all(singleScatteringTransmission < 1e-5f);
 
   return sssDiffusionProfileResult;
@@ -291,6 +327,11 @@ float3 evalSingleScatteringTransmission(
   float3 radiance = float3(0.0f, 0.0f, 0.0f);
 
   const RTXCR_SubsurfaceMaterialCoefficients sssMaterialCoefficients = RTXCR_ComputeSubsurfaceMaterialCoefficients(subsurfaceMaterialData);
+  const uint primaryProfileIndex = loadSurfaceSubsurfaceIndex(primarySurfaceIndex);
+  const uint8_t profileMask = subsurfaceProfileRayMask(opaqueSurfaceMaterialInteraction);
+  const bool layered = (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0 &&
+    opaqueSurfaceMaterialInteraction.openPbrLayers != 0u;
+  const OpenPbrLayers layers = unpackOpenPbrLayers(opaqueSurfaceMaterialInteraction.openPbrLayers);
   for (int bsdfSampleIndex = 0; bsdfSampleIndex < bsdfSampleCount; ++bsdfSampleIndex)
   {
     // Trace rays for diffuse transmittance into the volume
@@ -301,11 +342,11 @@ float3 evalSingleScatteringTransmission(
     const float3 hitPos = subsurfaceInteraction.centerPosition;
 
     const Ray transmissionRay = rayCreateDirection(minimalRayInteraction, minimalSurfaceInteraction, viewRay, refractedRayDirection, true);
-    SssTracingResult transmissionTracingResult = traceSssRay(transmissionRay, OBJECT_MASK_OPAQUE, RAY_FLAG_NONE);
+    SssTracingResult transmissionTracingResult = traceSssRay(transmissionRay, profileMask, RAY_FLAG_NONE);
 
     // Note: In theory, we don't need to check hit because the model should be water tight, which is nessary for our SSS algorithm.
     //       But we still check here for extra security just in case the model is not water tight or we suffer on self-intersections.
-    if (!transmissionTracingResult.hasHit)
+    if (!transmissionTracingResult.hasHit || transmissionTracingResult.subsurfaceMaterialIndex != primaryProfileIndex)
     {
       continue;
     }
@@ -372,7 +413,9 @@ float3 evalSingleScatteringTransmission(
                                    sssMaterialCoefficients);
 
       // Accumulate: Li * bsdf * cosTheta / CosineLobePDF = Li * bsdf * cosTheta / (cosTheta / pi) = Li * bsdf * pi
-      radiance += transmissionLightSample.radiance * transmissionBsdf * pi * commonLightThroughput;
+      const float layerTransmission = layered ? openPbrGlassLayerTransmittance(layers,
+        saturate(dot(transmissionTracingResult.normal, visibility.rayDirection))) : 1.0f;
+      radiance += layerTransmission * transmissionLightSample.radiance * transmissionBsdf * pi * commonLightThroughput;
     }
 
     if (!cb.enableSssTransmissionSingleScattering)
@@ -408,9 +451,9 @@ float3 evalSingleScatteringTransmission(
       singleScatteringRay.direction = scatteringDirection;
       singleScatteringRay.tMax = floatMax;
 
-      SssTracingResult singleScatteringTracingResult = traceSssRay(singleScatteringRay, OBJECT_MASK_OPAQUE, RAY_FLAG_NONE);
+      SssTracingResult singleScatteringTracingResult = traceSssRay(singleScatteringRay, profileMask, RAY_FLAG_NONE);
 
-      if (!singleScatteringTracingResult.hasHit)
+      if (!singleScatteringTracingResult.hasHit || singleScatteringTracingResult.subsurfaceMaterialIndex != primaryProfileIndex)
       {
         continue;
       }

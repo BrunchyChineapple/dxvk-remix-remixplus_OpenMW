@@ -54,7 +54,16 @@ OpaqueSurfaceMaterialInteraction openPbrPartialDirectMaterial(PolymorphicSurface
   if (material.perceptualRoughness == 0.0f) {
     direct.anisotropicRoughness = vec2(0.0f);
   }
-  direct.openPbrOptics = packFloat2x16(vec2(material.diffuseRoughness, material.metalness));
+  float profileCoverage = 0.0f;
+  const uint profileIndex = material.openPbrSubsurfaceMaterialIndex;
+  if (profileIndex != SURFACE_INDEX_INVALID && direct.opacity > 0.0f && cb.sssArgs.enableDiffusionProfile) {
+    const SubsurfaceMaterial profile = subsurfaceMaterialCreate(surfaceMaterialExtensions[profileIndex]);
+    profileCoverage = direct.opacity * openPbrSubsurfaceWeight(loadOpenPbrOptics(profileIndex));
+    if (f32ToUnorm8(profileCoverage) != 0u) {
+      direct.subsurfaceMaterialInteraction = subsurfaceMaterialInteractionCreate(profile, (SurfaceInteraction)0, BINDING_INDEX_INVALID);
+    }
+  }
+  direct.openPbrOptics = packUnorm4x8(vec4(material.diffuseRoughness, material.metalness, profileCoverage, 0.0f));
   direct.openPbrLayers = material.openPbrLayers;
   return direct;
 }
@@ -116,7 +125,9 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   const uint opaqueFractionBits = packFloat2x16(vec2(translucentSurfaceMaterialInteraction.opaqueFraction, 0.0f));
   polymorphicSurfaceMaterialInteraction.bdata1 = uint8_t(opaqueFractionBits & 0xffu);
   polymorphicSurfaceMaterialInteraction.bdata2 = uint8_t(opaqueFractionBits >> 8);
-  polymorphicSurfaceMaterialInteraction.idata0 = translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex;
+  polymorphicSurfaceMaterialInteraction.idata0 = translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex |
+    (translucentSurfaceMaterialInteraction.openPbrSubsurfaceMaterialIndex != SURFACE_INDEX_INVALID
+      ? kTranslucentInteractionHasOpenPbrSubsurface : 0u);
   const uint metalnessBits = uint(float16BitsToUint16(float16_t(translucentSurfaceMaterialInteraction.metalness)));
   polymorphicSurfaceMaterialInteraction.idata1 =
     uint(translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor) | (metalnessBits << 16);

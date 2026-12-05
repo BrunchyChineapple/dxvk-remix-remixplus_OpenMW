@@ -1947,6 +1947,9 @@ namespace dxvk {
       }
     } else if (mat.getType() == RtSurfaceMaterialType::Translucent) {
       ++m_translucentCount;
+      if (mat.getTranslucentSurfaceMaterial().getSubsurfaceMaterialIndex() != SURFACE_INDEX_INVALID) {
+        ++m_sssCount;
+      }
     } else if (mat.getType() == RtSurfaceMaterialType::RayPortal) {
       ++m_rayPortalCount;
     }
@@ -2016,6 +2019,9 @@ namespace dxvk {
       }
     } else if (mat.getType() == RtSurfaceMaterialType::Translucent) {
       releaseLiveCount(m_translucentCount, "translucent");
+      if (mat.getTranslucentSurfaceMaterial().getSubsurfaceMaterialIndex() != SURFACE_INDEX_INVALID) {
+        releaseLiveCount(m_sssCount, "SSS");
+      }
     } else if (mat.getType() == RtSurfaceMaterialType::RayPortal) {
       releaseLiveCount(m_rayPortalCount, "ray-portal");
     }
@@ -2669,6 +2675,23 @@ namespace dxvk {
     const auto* diffuseView = translucentMaterialData.getTransmittanceTexture().getImageView();
     const bool diffuseSrgb = RtxOptions::linearizeSrgbTextures() &&
       diffuseView != nullptr && TextureUtils::isSRGB(diffuseView->info().format);
+    uint32_t subsurfaceMaterialIndex = SURFACE_INDEX_INVALID;
+    const float profileWeight = translucentMaterialData.getOpenPbrSubsurfaceWeight();
+    if (profileWeight > 0.0f && RtxOptions::SubsurfaceScattering::enableDiffusionProfile()) {
+      const auto profile = RtSubsurfaceMaterial{
+        kSurfaceMaterialInvalidTextureIndex, kSurfaceMaterialInvalidTextureIndex, kSurfaceMaterialInvalidTextureIndex,
+        translucentMaterialData.getOpenPbrSubsurfaceColor(),
+        0.0f,
+        translucentMaterialData.getOpenPbrSubsurfaceRadius(),
+        translucentMaterialData.getOpenPbrSubsurfaceAnisotropy(),
+        std::max(RtxOptions::getMeterToWorldUnitScale() / 100.0f, 1e-5f),
+        1.0f,
+        true, false, Vector3(1.0f), 0, 0,
+        uint32_t(glm::packUnorm2x8(glm::vec2(profileWeight, 0.0f))) << 16,
+        translucentMaterialData.getOpenPbrDiffuseParameters(),
+      };
+      subsurfaceMaterialIndex = m_surfaceMaterialExtensionCache.track(profile);
+    }
     return RtTranslucentSurfaceMaterial{
       normalTextureIndex,
       transmittanceTextureIndex,
@@ -2695,7 +2718,8 @@ namespace dxvk {
       translucentMaterialData.getOpenPbrDiffuseParameters(),
       diffuseSrgb,
       translucentMaterialData.getOpenPbrMetalness(),
-      metalnessTextureIndex
+      metalnessTextureIndex,
+      subsurfaceMaterialIndex
     };
   }
 

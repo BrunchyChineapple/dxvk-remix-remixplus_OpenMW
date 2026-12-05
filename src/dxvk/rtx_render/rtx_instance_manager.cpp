@@ -1052,6 +1052,7 @@ namespace dxvk {
         materialData->getSpriteSheetData(currentInstance.surface.spriteSheetRows, currentInstance.surface.spriteSheetCols, currentInstance.surface.spriteSheetFPS);
         currentInstance.m_isAnimated = currentInstance.surface.spriteSheetFPS != 0 || currentInstance.surface.isTextureScrolling();
         currentInstance.surface.objectPickingValue = drawCall.drawCallID;
+        currentInstance.m_isSubsurface = false;
 
         if (materialData->getType() == MaterialDataType::Opaque)
         {
@@ -1083,6 +1084,8 @@ namespace dxvk {
           }
 
           currentInstance.m_isSubsurface = materialData->getOpaqueMaterialData().getSubsurfaceDiffusionProfile();
+        } else if (materialData->getType() == MaterialDataType::Translucent) {
+          currentInstance.m_isSubsurface = materialData->getTranslucentMaterialData().getOpenPbrSubsurfaceWeight() > 0.0f;
         }
       }
 

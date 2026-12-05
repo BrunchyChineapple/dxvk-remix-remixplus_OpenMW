@@ -30,6 +30,11 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR subsurface and transmission mix
+Closed transmitting materials can mix a subsurface diffusion profile into their dielectric base.
+The traced profile supplies direct scattering and the transmitting portion retains refraction and volume transport.
+- Docs: [OpenPBR base materials](../documentation/OpenPbrOpaqueBase.md).
+
 ### OpenPBR metallic transmission mix
 Transmitting materials can blend a colored conductor with the dielectric base. Constant and textured
 metalness affect path sampling, direct reflection, and visibility through thin sheets.

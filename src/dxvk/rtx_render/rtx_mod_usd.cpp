@@ -816,6 +816,46 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
   static const pxr::TfToken kImageColor("ND_image_color3");
   static const pxr::TfToken kImageFloat("ND_image_float");
 
+  const auto finiteOr = [](float value, float fallback) {
+    return std::isfinite(value) ? value : fallback;
+  };
+  struct OpenPbrSubsurface {
+    Vector3 color { 0.0f };
+    Vector3 radius { 0.0f };
+    float anisotropy = 0.0f;
+    float weight = 0.0f;
+  };
+  const auto readOpenPbrSubsurface = [&]() {
+    OpenPbrSubsurface result;
+    getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrSubsurfaceWeightToken()).Get(&result.weight);
+    result.weight = std::clamp(finiteOr(result.weight, 0.0f), 0.0f, 1.0f);
+    if (result.weight <= 0.0f) {
+      return result;
+    }
+    static const pxr::TfToken kColor("inputs:openpbr_subsurface_color");
+    static const pxr::TfToken kRadius("inputs:openpbr_subsurface_radius");
+    static const pxr::TfToken kRadiusScale("inputs:openpbr_subsurface_radius_scale");
+    static const pxr::TfToken kAnisotropy("inputs:openpbr_subsurface_scatter_anisotropy");
+    pxr::GfVec3f color(0.8f);
+    pxr::GfVec3f scale(1.0f, 0.5f, 0.25f);
+    float radius = 1.0f;
+    getOpenPbrAttribute(kColor).Get(&color);
+    getOpenPbrAttribute(kRadius).Get(&radius);
+    getOpenPbrAttribute(kRadiusScale).Get(&scale);
+    getOpenPbrAttribute(kAnisotropy).Get(&result.anisotropy);
+    for (size_t i = 0; i < 3; ++i) {
+      result.color[i] = std::clamp(finiteOr(color[i], 0.8f), 0.0f, 1.0f);
+      scale[i] = std::isfinite(scale[i]) ? std::clamp(scale[i], 0.0f, 1.0f) : 1.0f;
+    }
+    if (!std::isfinite(radius) || radius <= 0.0f || scale == pxr::GfVec3f(0.0f)) {
+      result.weight = 0.0f;
+    } else {
+      result.radius = Vector3(scale[0], scale[1], scale[2]) * radius;
+    }
+    result.anisotropy = finiteOr(result.anisotropy, 0.0f);
+    return result;
+  };
+
   static const pxr::TfToken kTransmissionWeight("inputs:openpbr_transmission_weight");
   float transmissionWeight = 0.0f;
   const bool authoredTransmission = getOpenPbrAttribute(kTransmissionWeight).Get(&transmissionWeight);
@@ -870,9 +910,6 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     getOpenPbrAttribute(kAbbe).Get(&abbeNumber);
 
     const bool hasVolume = !thinWalled && std::isfinite(depthCm) && depthCm > 0.0f;
-    const auto finiteOr = [](float value, float fallback) {
-      return std::isfinite(value) ? value : fallback;
-    };
     auto getOpenPbrTexture = [&](const pxr::UsdPrim& prim, const pxr::TfToken& name) {
       return name == TranslucentMaterialData::getTransmittanceTextureToken() ? Rc<ManagedTexture>{} : getTextureFunctor(prim, name);
     };
@@ -916,6 +953,15 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       }
     }
     material.setOpenPbrOpaqueFraction(1.0f - std::min(transmissionWeight, 1.0f));
+    if (!thinWalled && material.getOpenPbrOpaqueFraction() > 0.0f) {
+      const auto profile = readOpenPbrSubsurface();
+      if (profile.weight > 0.0f) {
+        material.setOpenPbrSubsurfaceColor(profile.color);
+        material.setOpenPbrSubsurfaceRadius(profile.radius);
+        material.setOpenPbrSubsurfaceAnisotropy(profile.anisotropy);
+        material.setOpenPbrSubsurfaceWeight(profile.weight);
+      }
+    }
     material.setOpenPbrMetalness(metalness);
     const bool hasMetalnessImage = metalnessImage.ptr() != nullptr;
     if (hasMetalnessImage) {
@@ -1005,7 +1051,6 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       material.setOpenPbrSpecularAnisotropy(readLayer(OpaqueMaterialData::getOpenPbrSpecularAnisotropyToken(), 0.0f));
       material.setOpenPbrThinFilmWeight(readLayer(OpaqueMaterialData::getOpenPbrThinFilmWeightToken(), 0.0f));
       material.setOpenPbrThinFilmIor(readLayer(OpaqueMaterialData::getOpenPbrThinFilmIorToken(), 1.4f));
-      material.setOpenPbrSubsurfaceWeight(readLayer(OpaqueMaterialData::getOpenPbrSubsurfaceWeightToken(), 0.0f));
       warnAboutIgnoredConnections();
     }
     if (material.getOpenPbrThinFilmWeight() > 0.0f) {
@@ -1021,32 +1066,16 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       }
     }
 
-    if (material.getOpenPbrSubsurfaceWeight() > 0.0f) {
-      static const pxr::TfToken kColor("inputs:openpbr_subsurface_color");
-      static const pxr::TfToken kRadius("inputs:openpbr_subsurface_radius");
-      static const pxr::TfToken kRadiusScale("inputs:openpbr_subsurface_radius_scale");
-      static const pxr::TfToken kAnisotropy("inputs:openpbr_subsurface_scatter_anisotropy");
-      pxr::GfVec3f color(0.8f);
-      pxr::GfVec3f scale(1.0f, 0.5f, 0.25f);
-      float radius = 1.0f;
-      float anisotropy = 0.0f;
-      getOpenPbrAttribute(kColor).Get(&color);
-      getOpenPbrAttribute(kRadius).Get(&radius);
-      getOpenPbrAttribute(kRadiusScale).Get(&scale);
-      getOpenPbrAttribute(kAnisotropy).Get(&anisotropy);
-      for (size_t i = 0; i < 3; ++i) {
-        color[i] = std::isfinite(color[i]) ? std::clamp(color[i], 0.0f, 1.0f) : 0.8f;
-        scale[i] = std::isfinite(scale[i]) ? std::clamp(scale[i], 0.0f, 1.0f) : 1.0f;
-      }
-      if (std::isfinite(radius) && radius > 0.0f && (scale[0] > 0.0f || scale[1] > 0.0f || scale[2] > 0.0f)) {
-        material.setSubsurfaceDiffusionProfile(true);
-        material.setSubsurfaceTransmittanceColor(Vector3(color[0], color[1], color[2]));
-        material.setSubsurfaceRadius(Vector3(scale[0], scale[1], scale[2]) * radius);
-        material.setSubsurfaceRadiusScale(RtxOptions::getMeterToWorldUnitScale() / 100.0f);
-        material.setSubsurfaceVolumetricAnisotropy(std::isfinite(anisotropy) ? anisotropy : 0.0f);
-      } else {
-        material.setOpenPbrSubsurfaceWeight(0.0f);
-      }
+    const auto profile = readOpenPbrSubsurface();
+    if (profile.weight > 0.0f) {
+      material.setSubsurfaceDiffusionProfile(true);
+      material.setSubsurfaceTransmittanceColor(profile.color);
+      material.setSubsurfaceRadius(profile.radius);
+      material.setSubsurfaceRadiusScale(RtxOptions::getMeterToWorldUnitScale() / 100.0f);
+      material.setSubsurfaceVolumetricAnisotropy(profile.anisotropy);
+      material.setOpenPbrSubsurfaceWeight(profile.weight);
+    } else if (material.getOpenPbrSubsurfaceWeight() > 0.0f) {
+      material.setOpenPbrSubsurfaceWeight(0.0f);
     }
     return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(std::move(material), particleSystem, shouldIgnore)) };
   }

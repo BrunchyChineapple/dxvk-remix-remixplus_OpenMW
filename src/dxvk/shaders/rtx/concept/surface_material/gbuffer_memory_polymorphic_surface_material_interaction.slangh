@@ -95,8 +95,15 @@ GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfa
   const float metalness = translucentSurfaceMaterialInteraction.metalness;
   const float diffuseWeight = translucentSurfaceMaterialInteraction.opaqueFraction * (1.0f - metalness);
   const bool hasOpenPbrBase = diffuseWeight > 0.0f || metalness > 0.0f;
+  vec3 substrateAlbedo = translucentSurfaceMaterialInteraction.diffuseColor;
+  const uint profileIndex = translucentSurfaceMaterialInteraction.openPbrSubsurfaceMaterialIndex;
+  if (profileIndex != SURFACE_INDEX_INVALID && diffuseWeight > 0.0f && cb.sssArgs.enableDiffusionProfile) {
+    const SubsurfaceMaterial profile = subsurfaceMaterialCreate(surfaceMaterialExtensions[profileIndex]);
+    const float weight = openPbrSubsurfaceWeight(loadOpenPbrOptics(profileIndex));
+    substrateAlbedo = mix(substrateAlbedo, vec3(profile.volumetricAttenuationCoefficient), weight);
+  }
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.albedo = hasOpenPbrBase
-    ? f16vec3(translucentSurfaceMaterialInteraction.diffuseColor * diffuseWeight)
+    ? f16vec3(substrateAlbedo * diffuseWeight)
     : surfaceMaterialInteractionSerializationDataFallbackAlbedo;
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity = f16vec3(mix(
     vec3(translucentSurfaceMaterialInteraction.baseReflectivity), translucentSurfaceMaterialInteraction.diffuseColor, metalness));
