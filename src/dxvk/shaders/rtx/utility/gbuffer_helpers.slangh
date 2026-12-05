@@ -151,6 +151,11 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionReadF
     polymorphicSurfaceMaterialInteraction.bdata2 = 0;
   }
 
+  if (polymorphicSurfaceMaterialInteraction.type == surfaceMaterialTypeOpaque &&
+      (polymorphicSurfaceMaterialInteraction.bdata0 & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) != 0) {
+    polymorphicSurfaceMaterialInteraction.idata0 = loadOpenPbrLayersFromSurface(surfaceIndexTexture[position]);
+  }
+
   return polymorphicSurfaceMaterialInteraction;
 }
 

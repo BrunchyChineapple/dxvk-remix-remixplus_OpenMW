@@ -947,6 +947,21 @@ namespace dxvk {
     return m_blueNoiseTexView;
   }
 
+  Rc<DxvkImageView> Resources::getOpenPbrFuzzLut(Rc<DxvkContext>& ctx) {
+    if (!m_openPbrFuzzLut.isValid()) {
+      constexpr VkExtent3D extent { 32, 32, 1 };
+      static constexpr float coefficients[][4] = {
+#include "openpbr_fuzz_lut.inl"
+      };
+      static_assert(sizeof(coefficients) / sizeof(coefficients[0]) == extent.width * extent.height);
+      m_openPbrFuzzLut = createImageResource(ctx, "OpenPBR fuzz LTC", extent, VK_FORMAT_R32G32B32A32_SFLOAT);
+      const uint32_t rowPitch = extent.width * sizeof(coefficients[0]);
+      ctx->updateImage(m_openPbrFuzzLut.image, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 },
+                       extent, coefficients, rowPitch, rowPitch * extent.height);
+    }
+    return m_openPbrFuzzLut.view;
+  }
+
   Rc<DxvkImageView> Resources::getValueNoiseLut(dxvk::Rc<DxvkContext> ctx) {
     if (m_valueNoiseLut == nullptr) {
       createValueNoiseLut(ctx);

@@ -3845,6 +3845,11 @@ uint geometryPSRPreparePass(ivec2 pixelCoordinate) {
     polymorphicSurfaceMaterialInteraction.bdata2 = 0;
   }
 
+  if (polymorphicSurfaceMaterialInteraction.type == surfaceMaterialTypeOpaque &&
+      (polymorphicSurfaceMaterialInteraction.bdata0 & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) != 0) {
+    polymorphicSurfaceMaterialInteraction.idata0 = loadOpenPbrLayersFromSurface(SharedSurfaceIndex[pixelCoordinate]);
+  }
+
   RNG randomState = createRNG(pixelCoordinate, cb.frameIdx);
   SurfaceMaterialInteractionPSRSample reflectionPSRSample;
   SurfaceMaterialInteractionPSRSample transmissionPSRSample;

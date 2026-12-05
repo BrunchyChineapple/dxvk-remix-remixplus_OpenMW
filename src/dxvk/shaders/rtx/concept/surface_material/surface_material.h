@@ -216,6 +216,7 @@ struct OpaqueSurfaceMaterialInteraction
   SubsurfaceMaterialInteraction subsurfaceMaterialInteraction;
   // Note: A value of 0 in the thin film thickness indicates the thin film is disabled.
   float thinFilmThickness;
+  uint openPbrLayers;
   uint32_t dlssControlMask;
   uint8_t flags;
 };

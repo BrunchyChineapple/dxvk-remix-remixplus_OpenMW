@@ -2391,6 +2391,13 @@ namespace dxvk {
 
       ignoreAlphaChannel = opaqueMaterialData.getIgnoreAlphaChannel();
 
+      const uint32_t coat = glm::packUnorm2x8(glm::vec2(opaqueMaterialData.getOpenPbrCoatWeight(),
+                                                       opaqueMaterialData.getOpenPbrCoatRoughness()));
+      const uint32_t fuzz = glm::packUnorm2x8(glm::vec2(opaqueMaterialData.getOpenPbrFuzzWeight(),
+                                                       opaqueMaterialData.getOpenPbrFuzzRoughness()));
+      const uint32_t openPbrLayers = ((coat & 0xffu) != 0 ? coat : 0u) |
+                                   (((fuzz & 0xffu) != 0 ? fuzz : 0u) << 16);
+
       // Per-material albedo tint (remixapi_MaterialInfoOpaqueAlbedoTintEXT), carried by the surface
       // material extension entry. Only meaningful with an albedo texture; white mode drops it with the texture.
       const Vector3 albedoTint = opaqueMaterialData.getAlbedoTint();
@@ -2472,11 +2479,12 @@ namespace dxvk {
           hasAlbedoTint,
           albedoTint,
           transmittanceFlags,
+          openPbrLayers,
         };
         subsurfaceMaterialIndex = m_surfaceMaterialExtensionCache.track(subsurfaceMaterial);
-      } else if (hasAlbedoTint) {
-        // An extension entry that carries only the albedo tint.
-        const auto tintOnlyMaterial = RtSubsurfaceMaterial{
+      } else if (hasAlbedoTint || openPbrLayers != 0) {
+        // An extension entry for tint or OpenPBR layers without subsurface scattering.
+        const auto opaqueExtension = RtSubsurfaceMaterial{
           kSurfaceMaterialInvalidTextureIndex,
           kSurfaceMaterialInvalidTextureIndex,
           kSurfaceMaterialInvalidTextureIndex,
@@ -2484,10 +2492,12 @@ namespace dxvk {
           0.f, // radius scale 0: counted as neither SSS nor thin opaque
           0.f,
           false, // hasSubsurface
-          true,
+          hasAlbedoTint,
           albedoTint,
+          0, // transmittanceFlags
+          openPbrLayers,
         };
-        subsurfaceMaterialIndex = m_surfaceMaterialExtensionCache.track(tintOnlyMaterial);
+        subsurfaceMaterialIndex = m_surfaceMaterialExtensionCache.track(opaqueExtension);
       }
 
       // Detect whether the albedo/emissive source textures use an sRGB VkFormat. If so, the sampler hardware

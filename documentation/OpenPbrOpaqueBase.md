@@ -23,3 +23,23 @@ subsurface materials retain their specialized shading. Native OpenPBR material i
 require further integration.
 
 The EON evaluation is adapted from [the MIT-licensed reference](https://github.com/jamportz/EON-diffuse/tree/3745d9b895316b585451a4ba541a7f3015cdf6bd).
+
+### Coat and fuzz on opaque replacements
+
+On the replacement's existing Remix opaque USD shader, author any of these float inputs. Enable the OpenPBR opaque
+base in the profile to use the layers.
+
+| USD input | Default | Range |
+| --- | --- | --- |
+| inputs:openpbr_coat_weight | 0 | 0 to 1 |
+| inputs:openpbr_coat_roughness | 0 | 0 to 1 |
+| inputs:openpbr_fuzz_weight | 0 | 0 to 1 |
+| inputs:openpbr_fuzz_roughness | 0.5 | 0 to 1 |
+
+For example, use a coat weight of 0.5 and coat roughness of 0.25 on finished wood. For fabric, use a fuzz weight
+of 0.45 and fuzz roughness of 0.6. Existing maps provide the base material, and the layers share its normal.
+The coat uses an isotropic GGX reflection with a dielectric IOR of 1.6. Fuzz uses Adobe's volumetric sheen
+LTC table. The renderer attenuates the underlying lobes and uses a mixture of the base, coat and fuzz PDFs for
+specular sampling. Coat and fuzz both use neutral color in this preview.
+
+Native OpenPBR material graphs, coat tint, a separate coat normal and volumetric transmission need further integration.

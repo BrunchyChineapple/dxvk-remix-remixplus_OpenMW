@@ -23,6 +23,7 @@
 
 #include "opaque_surface_material_blending.slangh"
 #include "../../utility/openpbr_diffuse.slangh"
+#include "../../utility/openpbr_layers.slangh"
 
 // Opaque Surface Material Interaction Constants
 
@@ -62,6 +63,18 @@ bool usesOpenPbrOpaqueBase(OpaqueSurfaceMaterialInteraction material)
     && material.thinFilmThickness == 0.0f
     && !isThinOpaqueSubsurfaceMaterial(material)
     && !isSubsurfaceDiffusionProfileMaterial(material);
+}
+
+uint loadOpenPbrLayers(uint extensionIndex)
+{
+  // The extension's words 16 and 17 are the x component of its third uint4.
+  return extensionIndex != SURFACE_INDEX_INVALID ? surfaceMaterialExtensions[extensionIndex].data[2].x : 0u;
+}
+
+uint loadOpenPbrLayersFromSurface(uint surfaceIndex)
+{
+  const OpaqueSurfaceMaterial surfaceMaterial = opaqueSurfaceMaterialCreate(surfaceMaterials[surfaceIndex]);
+  return loadOpenPbrLayers(surfaceMaterial.subsurfaceMaterialIndex);
 }
 
 float3 evalOpaqueDiffuse(OpaqueSurfaceMaterialInteraction material, float lightDotView,
@@ -1195,6 +1208,12 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
   opaqueSurfaceMaterialInteraction.subsurfaceMaterialInteraction =
     subSurfaceMaterialReadHelper(opaqueSurfaceMaterial.subsurfaceMaterialIndex, surfaceInteraction, opaqueSurfaceMaterial.samplerIndex);
   opaqueSurfaceMaterialInteraction.dlssControlMask = opaqueSurfaceMaterial.dlssControlMask;
+  opaqueSurfaceMaterialInteraction.openPbrLayers = 0;
+  if (!surface.isMatte && usesOpenPbrOpaqueBase(opaqueSurfaceMaterialInteraction)) {
+    opaqueSurfaceMaterialInteraction.openPbrLayers = loadOpenPbrLayers(opaqueSurfaceMaterial.subsurfaceMaterialIndex);
+    if (opaqueSurfaceMaterialInteraction.openPbrLayers != 0)
+      opaqueSurfaceMaterialInteraction.flags |= OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS;
+  }
 
   // Apply the IOR before packing reflectivity so the sampled BSDF, direct and
   // indirect lighting, and the denoiser all see the same resolved value.
@@ -1260,6 +1279,8 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(Polymorp
 
   opaqueSurfaceMaterialInteraction.dlssControlMask = polymorphicSurfaceMaterialInteraction.dlssControlMask;
   opaqueSurfaceMaterialInteraction.flags = polymorphicSurfaceMaterialInteraction.bdata0;
+  opaqueSurfaceMaterialInteraction.openPbrLayers = (opaqueSurfaceMaterialInteraction.flags &
+    OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) != 0 ? polymorphicSurfaceMaterialInteraction.idata0 : 0u;
 
   return opaqueSurfaceMaterialInteraction;
 }
@@ -1307,6 +1328,9 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
   // Note: Thickness set to 0 when thin film is disabled for the same reason the opacity is set to 1 when it is enabled.
   opaqueSurfaceMaterialInteraction.thinFilmThickness = thinFilmEnabled ? opacityOrThinFilmThickness : float(0.0f);
 
+  // The G-buffer keeps the layer flag. The packed parameters are reloaded using the surface index.
+  opaqueSurfaceMaterialInteraction.openPbrLayers = 0;
+
   // We don't store this in the G-buffer
   opaqueSurfaceMaterialInteraction.normalDetail = float(0.0f);
   opaqueSurfaceMaterialInteraction.dlssControlMask = float4x32ToUnorm4x8(1.0f.rrrr);
@@ -1324,12 +1348,14 @@ SurfaceMaterialInteractionLobeInformation opaqueSurfaceMaterialInteractionGetLob
   surfaceMaterialInteractionLobeInformation.diffuseReflectionPresent =
     any(greaterThanEqual(opaqueSurfaceMaterialInteraction.albedo, albedoThreshold));
   surfaceMaterialInteractionLobeInformation.specularReflectionPresent =
-    any(greaterThanEqual(opaqueSurfaceMaterialInteraction.baseReflectivity, baseReflectivityThreshold));
+    any(greaterThanEqual(opaqueSurfaceMaterialInteraction.baseReflectivity, baseReflectivityThreshold)) ||
+    (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) != 0;
   surfaceMaterialInteractionLobeInformation.diffuseTransmissionPresent = false;
   surfaceMaterialInteractionLobeInformation.specularTransmissionPresent = false;
 
   surfaceMaterialInteractionLobeInformation.specularReflectionDirac =
-    opaqueSurfaceMaterialInteraction.isotropicRoughness < roughnessThreshold;
+    opaqueSurfaceMaterialInteraction.isotropicRoughness < roughnessThreshold &&
+    (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) == 0;
   surfaceMaterialInteractionLobeInformation.specularTransmissionDirac = false;
 
   return surfaceMaterialInteractionLobeInformation;
@@ -1371,8 +1397,17 @@ bool opaqueSurfaceMaterialInteractionCalcLobeProbability(
   // Note: Perceptual luminance also used to reduce tristimulus color to a single probability value to hopefully look better to
   // the human eye than a simple average. This is done at the very end of calculations so that interactions between colors take
   // effect rather than being reduced to a single value too soon.
-  const float diffuseReflectionAlbedoApprox = calcBt709Luminance((vec3(1.0f) - fresnel) * albedo);
-  const float specularReflectionAlbedoApprox = calcBt709Luminance(fresnel);
+  float diffuseReflectionAlbedoApprox = calcBt709Luminance((vec3(1.0f) - fresnel) * albedo);
+  float specularReflectionAlbedoApprox = calcBt709Luminance(fresnel);
+  if (opaqueSurfaceMaterialInteraction.openPbrLayers != 0) {
+    const OpenPbrLayers layers = unpackOpenPbrLayers(opaqueSurfaceMaterialInteraction.openPbrLayers);
+    const float coat = layers.coatWeight * openPbrCoatFresnel(normalDotOutputDirection);
+    const float fuzz = layers.fuzzWeight > 0.0f
+      ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, normalDotOutputDirection).z) : 0.0f;
+    diffuseReflectionAlbedoApprox *= (1.0f - coat) * (1.0f - fuzz);
+    specularReflectionAlbedoApprox = (specularReflectionAlbedoApprox * (1.0f - coat)
+      + opaqueSurfaceMaterialInteraction.opacity * coat) * (1.0f - fuzz) + opaqueSurfaceMaterialInteraction.opacity * fuzz;
+  }
   const float opacityTransmissionAlbedoApprox = 1.0f - opaqueSurfaceMaterialInteraction.opacity;
   const float diffuseTransmissionAlbedoApprox = calcBt709Luminance(vec3(1.0f) - fresnel);
 
@@ -1866,6 +1901,71 @@ SurfaceMaterialInteractionSample opaqueSurfaceMaterialInteractionCalcOpacityTran
   return materialSample;
 }
 
+// The base VNDF, coat VNDF and fuzz LTC share the existing specular signal.
+float3 openPbrGlossProbabilities(OpaqueSurfaceMaterialInteraction material, OpenPbrLayers layers,
+                                 float viewCosine, float fuzzEnergy)
+{
+  const float coatEnergy = layers.coatWeight * openPbrCoatFresnel(viewCosine);
+  const float baseEnergy = calcBt709Luminance(evalOpaqueSchlickFresnel(material.baseReflectivity, viewCosine,
+    opaqueSurfaceMaterialInteractionGetFresnelGrazing(material)));
+  const float opacity = material.opacity;
+  const float3 scores = float3(baseEnergy * (1.0f - coatEnergy) * (1.0f - fuzzEnergy),
+    opacity * coatEnergy * (1.0f - fuzzEnergy), opacity * fuzzEnergy);
+  const float total = scores.x + scores.y + scores.z;
+  return total > 0.0f ? scores / total : float3(1.0f, 0.0f, 0.0f);
+}
+
+OpaqueSurfaceMaterialInteraction openPbrCreateCoatInteraction(OpaqueSurfaceMaterialInteraction material, OpenPbrLayers layers)
+{
+  material.isotropicRoughness = layers.coatAlpha;
+  material.anisotropicRoughness = layers.coatAlpha.xx;
+  return material;
+}
+
+float opaqueSurfaceMaterialInteractionCalcSpecularReflectionSolidAnglePdf(
+  OpaqueSurfaceMaterialInteraction material, MinimalRayInteraction ray, vec3 inputDirection);
+
+SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjectedWeight(
+  OpaqueSurfaceMaterialInteraction material, MinimalRayInteraction ray, vec3 inputDirection);
+
+SurfaceMaterialInteractionSample sampleOpenPbrGloss(OpaqueSurfaceMaterialInteraction material, inout RNG rng,
+                                                    vec4 tangentToWorld, MinimalRayInteraction ray)
+{
+  const vec4 worldToTangent = quaternionInverse(tangentToWorld);
+  const float3 view = quaternionTransformVector(worldToTangent, ray.viewDirection);
+  const OpenPbrLayers layers = unpackOpenPbrLayers(material.openPbrLayers);
+  const float3 fuzzCoefficients = layers.fuzzWeight > 0.0f
+    ? openPbrFuzzCoefficients(layers.fuzzRoughness, view.z) : float3(0.0f);
+  const float3 probability = openPbrGlossProbabilities(material, layers, view.z, layers.fuzzWeight * saturate(fuzzCoefficients.z));
+  const float random = getNextSampleBlueNoise(rng);
+
+  SurfaceMaterialInteractionSample sample = (SurfaceMaterialInteractionSample)0;
+  if (view.z <= 0.0f)
+    return sample;
+
+  if (random < probability.x) {
+    sample = opaqueSurfaceMaterialInteractionCalcSpecularReflectionSample(material, rng, tangentToWorld, ray);
+  } else if (probability.z == 0.0f || random < probability.x + probability.y) {
+    const OpaqueSurfaceMaterialInteraction coat = openPbrCreateCoatInteraction(material, layers);
+    sample = opaqueSurfaceMaterialInteractionCalcSpecularReflectionSample(coat, rng, tangentToWorld, ray);
+  } else {
+    const vec2 u = vec2(getNextSampleBlueNoise(rng), getNextSampleBlueNoise(rng));
+    const vec3 light = openPbrFuzzSample(fuzzCoefficients, view, u);
+    sample.inputDirection = quaternionTransformVector(tangentToWorld, light);
+    sample.solidAnglePdf = openPbrFuzzPdf(fuzzCoefficients, view, light);
+  }
+
+  if (sample.solidAnglePdf > 0.0f) {
+    // Evaluate the same mixture density used by MIS for a light-sampled direction.
+    const float pdf = opaqueSurfaceMaterialInteractionCalcSpecularReflectionSolidAnglePdf(material, ray, sample.inputDirection);
+    const SurfaceMaterialInteractionSplitWeight weight = opaqueSurfaceMaterialInteractionCalcProjectedWeight(material, ray, sample.inputDirection);
+    sample.solidAnglePdf = pdf;
+    sample.throughput = saferPositiveDivide(weight.specularReflectionWeight, vec3(pdf), materialEpsilon, materialMaximum);
+  }
+
+  return sample;
+}
+
 void opaqueSurfaceMaterialInteractionCalcSample(
   OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction,
   float lobeRandom,
@@ -1885,11 +1985,25 @@ void opaqueSurfaceMaterialInteractionCalcSample(
   case uint(opaqueLobeTypeDiffuseReflection):
     surfaceMaterialInteractionSample = opaqueSurfaceMaterialInteractionCalcDiffuseReflectionSample(
       opaqueSurfaceMaterialInteraction, randomState, tangentToWorldSpaceQuaternion, minimalRayInteraction);
+    if (opaqueSurfaceMaterialInteraction.openPbrLayers != 0 && surfaceMaterialInteractionSample.solidAnglePdf > 0.0f) {
+      const float nDotV = dot(opaqueSurfaceMaterialInteraction.shadingNormal, minimalRayInteraction.viewDirection);
+      const float nDotL = dot(opaqueSurfaceMaterialInteraction.shadingNormal, surfaceMaterialInteractionSample.inputDirection);
+      const OpenPbrLayers layers = unpackOpenPbrLayers(opaqueSurfaceMaterialInteraction.openPbrLayers);
+      const float fuzzView = layers.fuzzWeight > 0.0f
+        ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, nDotV).z) : 0.0f;
+      const float2 transmission = openPbrLayerTransmission(layers, nDotV, nDotL, fuzzView);
+      surfaceMaterialInteractionSample.throughput *= transmission.x * transmission.y;
+    }
 
     break;
   case uint(opaqueLobeTypeSpecularReflection):
-    surfaceMaterialInteractionSample = opaqueSurfaceMaterialInteractionCalcSpecularReflectionSample(
-      opaqueSurfaceMaterialInteraction, randomState, tangentToWorldSpaceQuaternion, minimalRayInteraction);
+    if (opaqueSurfaceMaterialInteraction.openPbrLayers != 0) {
+      surfaceMaterialInteractionSample = sampleOpenPbrGloss(
+        opaqueSurfaceMaterialInteraction, randomState, tangentToWorldSpaceQuaternion, minimalRayInteraction);
+    } else {
+      surfaceMaterialInteractionSample = opaqueSurfaceMaterialInteractionCalcSpecularReflectionSample(
+        opaqueSurfaceMaterialInteraction, randomState, tangentToWorldSpaceQuaternion, minimalRayInteraction);
+    }
 
     break;
   case uint(opaqueLobeTypeOpacityTransmission):
@@ -2079,7 +2193,7 @@ float opaqueSurfaceMaterialInteractionCalcDiffuseReflectionSolidAnglePdf(
   return solidAnglePdf;
 }
 
-float opaqueSurfaceMaterialInteractionCalcSpecularReflectionSolidAnglePdf(
+float opaqueSurfaceMaterialInteractionCalcBaseSpecularPdf(
   OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction,
   MinimalRayInteraction minimalRayInteraction,
   vec3 worldInputDirection)
@@ -2136,6 +2250,29 @@ float opaqueSurfaceMaterialInteractionCalcSpecularReflectionSolidAnglePdf(
 #endif
 
   return solidAnglePdf;
+}
+
+float opaqueSurfaceMaterialInteractionCalcSpecularReflectionSolidAnglePdf(
+  OpaqueSurfaceMaterialInteraction material, MinimalRayInteraction ray, vec3 inputDirection)
+{
+  const float basePdf = opaqueSurfaceMaterialInteractionCalcBaseSpecularPdf(material, ray, inputDirection);
+  if (material.openPbrLayers == 0)
+    return basePdf;
+
+  const vec4 worldToTangent = quaternionInverse(quaternionCreateOrientation(materialTangentSpaceNormal, material.shadingNormal));
+  const vec3 view = quaternionTransformVector(worldToTangent, ray.viewDirection);
+  const vec3 light = quaternionTransformVector(worldToTangent, inputDirection);
+  if (view.z <= 0.0f || light.z <= 0.0f)
+    return 0.0f;
+
+  const OpenPbrLayers layers = unpackOpenPbrLayers(material.openPbrLayers);
+  const float3 fuzzCoefficients = layers.fuzzWeight > 0.0f
+    ? openPbrFuzzCoefficients(layers.fuzzRoughness, view.z) : float3(0.0f);
+  const float3 probability = openPbrGlossProbabilities(material, layers, view.z, layers.fuzzWeight * saturate(fuzzCoefficients.z));
+  const float coatPdf = probability.y > 0.0f
+    ? opaqueSurfaceMaterialInteractionCalcBaseSpecularPdf(openPbrCreateCoatInteraction(material, layers), ray, inputDirection) : 0.0f;
+  const float fuzzPdf = probability.z > 0.0f ? openPbrFuzzPdf(fuzzCoefficients, view, light) : 0.0f;
+  return dot(probability, float3(basePdf, coatPdf, fuzzPdf));
 }
 
 float opaqueSurfaceMaterialInteractionCalcDiffuseTransmissionSolidAnglePdf(
@@ -2242,6 +2379,14 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcApprox
   splitWeight.diffuseReflectionWeight = diffuseReflectionWeight * normalDotInputDirection;
   splitWeight.specularReflectionWeight = specularReflectionWeight * normalDotInputDirection;
   splitWeight.diffuseTransmissionWeight = vec3(0.0, 0.0, 0.0); // Will always be 0 when normalDotInputDirection >= 0
+  if (opaqueSurfaceMaterialInteraction.openPbrLayers != 0) {
+    const vec4 worldToTangent = quaternionInverse(
+      quaternionCreateOrientation(materialTangentSpaceNormal, opaqueSurfaceMaterialInteraction.shadingNormal));
+    applyOpenPbrSurfaceLayers(opaqueSurfaceMaterialInteraction.openPbrLayers, opaqueSurfaceMaterialInteraction.opacity,
+      quaternionTransformVector(worldToTangent, minimalRayInteraction.viewDirection),
+      quaternionTransformVector(worldToTangent, inputDirection),
+      splitWeight.diffuseReflectionWeight, splitWeight.specularReflectionWeight);
+  }
 
   return splitWeight;
 }
@@ -2359,6 +2504,8 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjec
   splitWeight.diffuseReflectionWeight = diffuseReflectionWeight * normalDotInputDirection;
   splitWeight.specularReflectionWeight = specularReflectionWeight * normalDotInputDirection;
   splitWeight.diffuseTransmissionWeight = diffuseTransmissionWeight * normalDotInputDirection;
+  applyOpenPbrSurfaceLayers(opaqueSurfaceMaterialInteraction.openPbrLayers, opaqueSurfaceMaterialInteraction.opacity,
+    tangentOutputDirection, tangentInputDirection, splitWeight.diffuseReflectionWeight, splitWeight.specularReflectionWeight);
 
   return splitWeight;
 }

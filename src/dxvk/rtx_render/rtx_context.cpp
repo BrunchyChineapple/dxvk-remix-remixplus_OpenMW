@@ -2163,6 +2163,9 @@ namespace dxvk {
     bindResourceBuffer(BINDING_GPU_PRINT_BUFFER, DxvkBufferSlice(gpuPrintBuffer, 0, gpuPrintBuffer.ptr() ? gpuPrintBuffer->info().size : 0));
     bindResourceView(BINDING_VALUE_NOISE_SAMPLER, valueNoiseLut, nullptr);
     bindResourceSampler(BINDING_VALUE_NOISE_SAMPLER, linearSampler);
+    Rc<DxvkContext> ctx = this;
+    bindResourceView(BINDING_OPENPBR_FUZZ_LUT, getResourceManager().getOpenPbrFuzzLut(ctx), nullptr);
+    bindResourceSampler(BINDING_OPENPBR_FUZZ_LUT, linearSampler);
     bindResourceBuffer(BINDING_SAMPLER_READBACK_BUFFER, DxvkBufferSlice(samplerFeedbackBuffer, 0, samplerFeedbackBuffer.ptr() ? samplerFeedbackBuffer->info().size : 0));
 
     // Sky provider (NUMOS) outputs, slots 200-213.

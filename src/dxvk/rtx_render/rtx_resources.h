@@ -428,6 +428,7 @@ namespace dxvk
     Rc<DxvkBuffer> getConstantsBuffer();
     Rc<DxvkImageView> getBlueNoiseTexture(Rc<DxvkContext> ctx);
     Rc<DxvkImageView> getValueNoiseLut(Rc<DxvkContext> ctx);
+    Rc<DxvkImageView> getOpenPbrFuzzLut(Rc<DxvkContext>& ctx);
     Rc<DxvkImageView> getWhiteTexture(Rc<DxvkContext> ctx);
     Resources::Resource getSkyProbe(Rc<DxvkContext> ctx, VkFormat format = VK_FORMAT_UNDEFINED);
     Resources::Resource getSkyMatte(Rc<DxvkContext> ctx, VkFormat format = VK_FORMAT_UNDEFINED);
@@ -496,6 +497,7 @@ namespace dxvk
     Rc<DxvkImageView> m_blueNoiseTexView;
     Rc<DxvkImage> m_valueNoiseLut;
     Rc<DxvkImageView> m_valueNoiseLutView;
+    Resource m_openPbrFuzzLut;
     Rc<DxvkImage> m_whiteTex;
     Rc<DxvkImageView> m_whiteTexView;
 

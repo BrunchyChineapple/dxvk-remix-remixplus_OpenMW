@@ -1,0 +1,105 @@
+/*
+ * Fuzz layer follows Adobe's OpenPBR BSDF (Copyright 2026 Adobe, Apache-2.0).
+ * The volumetric LTC approximation is from Zeltner, Burley and Chiang (2022).
+ * See ThirdPartyLicenses.txt.
+ */
+#pragma once
+
+struct OpenPbrLayers
+{
+  float coatWeight;
+  float coatAlpha;
+  float fuzzWeight;
+  float fuzzRoughness;
+};
+
+OpenPbrLayers unpackOpenPbrLayers(uint packed)
+{
+  OpenPbrLayers layers;
+  layers.coatWeight = float(packed & 0xffu) / 255.0f;
+  layers.coatAlpha = max(square(float((packed >> 8) & 0xffu) / 255.0f), materialMinimumRoughness);
+  layers.fuzzWeight = float((packed >> 16) & 0xffu) / 255.0f;
+  layers.fuzzRoughness = float(packed >> 24) / 255.0f;
+  return layers;
+}
+
+float openPbrCoatFresnel(float cosine)
+{
+  // Uncolored dielectric coat with the OpenPBR default coat IOR.
+  const float ior = 1.6f;
+  const float cosI = saturate(cosine);
+  const float cosT = sqrt(1.0f - (1.0f - cosI * cosI) / (ior * ior));
+  const float rs = (cosI - ior * cosT) / (cosI + ior * cosT);
+  const float rp = (ior * cosI - cosT) / (ior * cosI + cosT);
+  return 0.5f * (rs * rs + rp * rp);
+}
+
+float3 openPbrFuzzCoefficients(float roughness, float cosine)
+{
+  // Table axes are cos(theta), then fuzz roughness. Sample at texel centers.
+  return OpenPbrFuzzLut.SampleLevel((saturate(float2(cosine, roughness)) * 31.0f + 0.5f) / 32.0f, 0).xyz;
+}
+
+float2 openPbrFuzzAxis(float3 view)
+{
+  const float lengthSquared = dot(view.xy, view.xy);
+  return lengthSquared > 1e-12f ? view.xy * rsqrt(lengthSquared) : float2(1.0f, 0.0f);
+}
+
+float openPbrFuzzPdf(float3 coefficients, float3 view, float3 light)
+{
+  const float2 axis = openPbrFuzzAxis(view);
+  const float2 rotated = float2(dot(light.xy, axis), dot(light.xy, float2(-axis.y, axis.x)));
+  const float3 original = float3(coefficients.x * rotated + float2(coefficients.y * light.z, 0.0f), light.z);
+  const float lengthSquared = dot(original, original);
+  if (lengthSquared <= 0.0f || light.z <= 0.0f || view.z <= 0.0f)
+    return 0.0f;
+  const float scale = coefficients.x / lengthSquared;
+  return rcp(pi) * light.z * scale * scale;
+}
+
+float3 openPbrFuzzSample(float3 coefficients, float3 view, float2 random)
+{
+  float cosinePdf;
+  const float3 original = calcCosineHemisphereDirectionSample(random, cosinePdf);
+  const float3 aligned = float3(original.x - coefficients.y * original.z, original.y, coefficients.x * original.z);
+  const float2 axis = openPbrFuzzAxis(view);
+  return normalize(float3(aligned.x * axis + aligned.y * float2(-axis.y, axis.x), aligned.z));
+}
+
+float2 openPbrLayerTransmission(OpenPbrLayers layers, float nDotV, float nDotL, float fuzzViewReflectance)
+{
+  const float coat = (1.0f - layers.coatWeight * openPbrCoatFresnel(nDotV)) *
+                     (1.0f - layers.coatWeight * openPbrCoatFresnel(nDotL));
+  const float fuzzLightReflectance = layers.fuzzWeight > 0.0f
+    ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, nDotL).z) : 0.0f;
+  const float fuzz = (1.0f - fuzzViewReflectance) * (1.0f - fuzzLightReflectance);
+  return float2(coat, fuzz);
+}
+
+float openPbrCoatProjected(OpenPbrLayers layers, float3 view, float3 light, float3 halfVector)
+{
+  const float2 alpha = layers.coatAlpha.xx;
+  const float distribution = evalGGXNormalDistributionIsotropic(layers.coatAlpha, halfVector.z);
+  const float visibility = evalHeightCorrelatedGGXVisibility(alpha, light.x, view.x, light.y, view.y, light.z, view.z);
+  const float fresnel = openPbrCoatFresnel(dot(view, halfVector));
+  return layers.coatWeight * min(fresnel * distribution * visibility, float16Max) * light.z;
+}
+
+void applyOpenPbrSurfaceLayers(uint packed, float opacity, float3 view, float3 light,
+                              inout float3 diffuse, inout float3 specular)
+{
+  if (packed == 0 || view.z <= 0.0f || light.z <= 0.0f)
+    return;
+
+  const OpenPbrLayers layers = unpackOpenPbrLayers(packed);
+  const float3 fuzzCoefficients = layers.fuzzWeight > 0.0f
+    ? openPbrFuzzCoefficients(layers.fuzzRoughness, view.z) : float3(0.0f);
+  const float fuzzView = layers.fuzzWeight * saturate(fuzzCoefficients.z);
+  const float2 transmittance = openPbrLayerTransmission(layers, view.z, light.z, fuzzView);
+  const float coat = layers.coatWeight > 0.0f ? openPbrCoatProjected(layers, view, light, normalize(view + light)) : 0.0f;
+  const float fuzz = fuzzView > 0.0f ? fuzzView * openPbrFuzzPdf(fuzzCoefficients, view, light) : 0.0f;
+
+  diffuse *= transmittance.x * transmittance.y;
+  specular = (specular * transmittance.x + opacity * coat) * transmittance.y + opacity * fuzz;
+}

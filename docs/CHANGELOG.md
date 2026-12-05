@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR coat and fuzz for opaque replacements
+
+Opaque USD replacement shaders can specify coat and fuzz weight and roughness. Direct lighting, indirect sampling and the PDF used for light sampling share the layer response.
+- Options. No new graphics settings. Layer weights default to zero for all presets.
+- [OpenPBR opaque base documentation](../documentation/OpenPbrOpaqueBase.md)
+
 ### OpenPBR opaque diffuse layering and material controls
 
 The experimental opaque base can apply incoming and outgoing glossy-layer transmission and expose independent diffuse roughness and dielectric IOR controls.

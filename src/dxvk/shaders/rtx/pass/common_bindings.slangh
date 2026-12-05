@@ -128,6 +128,9 @@ RWStructuredBuffer<GpuPrintBufferElement> GpuPrintBuffer;
 layout(binding = BINDING_VALUE_NOISE_SAMPLER)
 Sampler3D<float4> ValueNoiseSampler;
 
+layout(binding = BINDING_OPENPBR_FUZZ_LUT)
+Sampler2D<float4> OpenPbrFuzzLut;
+
 layout(binding = BINDING_SAMPLER_READBACK_BUFFER) 
 RWStructuredBuffer<uint32_t> SamplerFeedbackBuffer;
 

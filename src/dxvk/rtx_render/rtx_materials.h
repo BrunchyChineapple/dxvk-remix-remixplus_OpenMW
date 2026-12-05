@@ -1694,7 +1694,8 @@ struct RtSubsurfaceMaterial {
     const bool hasAlbedoTint = false,
     const Vector3& albedoTint = Vector3(1.f),
     // SURFACE_MATERIAL_EXTENSION_FLAG_TRANSMITTANCE_* bits (rtx.subsurface.transmittanceFollowsAlbedo).
-    const uint8_t transmittanceFlags = 0)
+    const uint8_t transmittanceFlags = 0,
+    const uint32_t openPbrLayers = 0)
     :
     m_subsurfaceTransmittanceTextureIndex(subsurfaceTransmittanceTextureIndex),
     m_subsurfaceThicknessTextureIndex(subsurfaceThicknessTextureIndex),
@@ -1713,7 +1714,8 @@ struct RtSubsurfaceMaterial {
     m_albedoTint { hasAlbedoTint ? albedoTint : Vector3(1.f) },
     m_hasSubsurface { hasSubsurface },
     m_hasAlbedoTint { hasAlbedoTint },
-    m_transmittanceFlags { transmittanceFlags }
+    m_transmittanceFlags { transmittanceFlags },
+    m_openPbrLayers { openPbrLayers }
   {
     updateCachedHash();
   }
@@ -1781,8 +1783,12 @@ struct RtSubsurfaceMaterial {
     writeGPUHelper(data, offset, glm::packHalf1x16(m_albedoTint.y));
     writeGPUHelper(data, offset, glm::packHalf1x16(m_albedoTint.z));
 
-    // data[16-31]
-    writeGPUPadding<32>(data, offset);
+    // data[16-17]: coat weight, coat roughness, fuzz weight and fuzz roughness, all unorm8.
+    writeGPUHelperExplicit<2>(data, offset, m_openPbrLayers & 0xffffu);
+    writeGPUHelperExplicit<2>(data, offset, m_openPbrLayers >> 16);
+
+    // data[18-31]
+    writeGPUPadding<28>(data, offset);
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
 
@@ -1857,7 +1863,7 @@ private:
 
   void updateCachedHash() {
     static_assert(
-      sizeof(*this) == 88,
+      sizeof(*this) == 96,
       "add new member for hashing if needed: add a MEMBER into the struct + add a VALUE into the list-init"
     );
     struct HashStruct {
@@ -1895,6 +1901,9 @@ private:
       m_transmittanceFlags,
     };
     m_cachedHash = XXH3_64bits(&hashData, sizeof(hashData));
+    if (m_openPbrLayers != 0) {
+      m_cachedHash = XXH64(&m_openPbrLayers, sizeof(m_openPbrLayers), m_cachedHash);
+    }
   }
 
   // Thin Opaque Textures Index (Shared with SSS)
@@ -1920,7 +1929,8 @@ private:
   Vector3 m_albedoTint;
   bool m_hasSubsurface;
   bool m_hasAlbedoTint;
-  uint8_t m_transmittanceFlags; // Fits the tail padding, so sizeof stays 88.
+  uint8_t m_transmittanceFlags;
+  uint32_t m_openPbrLayers;
 
   XXH64_hash_t m_cachedHash;
 };

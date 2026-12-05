@@ -111,7 +111,11 @@
   X(SpecularMetalTint,                specular_metal_tint,                    Vector3,        Vector3(0.f),               Vector3(1.f),               Vector3(0.f)) \
   /* Gamma-space RGB multiplier on the sampled albedo texture (remixapi_MaterialInfoOpaqueAlbedoTintEXT). */ \
   X(AlbedoTint,                       albedo_tint,                            Vector3,        Vector3(0.f),               Vector3(16.f),              Vector3(1.f)) \
-  LIST_TEXTURE_TRANSFORM_CONSTANTS(X)
+  LIST_TEXTURE_TRANSFORM_CONSTANTS(X) \
+  X(OpenPbrCoatWeight,               openpbr_coat_weight,                    float,          0.f,                        1.f,                        0.f) \
+  X(OpenPbrCoatRoughness,            openpbr_coat_roughness,                 float,          0.f,                        1.f,                        0.f) \
+  X(OpenPbrFuzzWeight,               openpbr_fuzz_weight,                    float,          0.f,                        1.f,                        0.f) \
+  X(OpenPbrFuzzRoughness,            openpbr_fuzz_roughness,                 float,          0.f,                        1.f,                        0.5f)
 
 #define LIST_OPAQUE_MATERIAL_PARAMS(X)\
   LIST_OPAQUE_MATERIAL_TEXTURES(X) \
@@ -181,11 +185,11 @@
   LIST_PORTAL_MATERIAL_CONSTANTS(X)
 // clang-format on
 
-// Texture transform constants enter a material's hash only with a non-default value.
+// Texture transforms and OpenPBR layers enter a material's hash only with non-default values.
 // The hash is the default API material key, so materials without a transform keep their keys.
 constexpr bool isHashedOnlyWhenSet(std::string_view name) {
   return name == "TextureScrollRate" || name == "TextureScrollAngle" || name == "TextureScale" ||
-         name == "TextureOffset" || name == "TextureRotation";
+         name == "TextureOffset" || name == "TextureRotation" || name.rfind("OpenPbr", 0) == 0;
 }
 
 #define WRITE_CTOR_ARGS(name, usd_attr, type, minVal, maxVal, defaultVal) \
