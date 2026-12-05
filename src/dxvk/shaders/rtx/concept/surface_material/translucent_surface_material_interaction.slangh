@@ -212,6 +212,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
 
   translucentSurfaceMaterialInteraction.flags = translucentSurfaceMaterial.flags;
   translucentSurfaceMaterialInteraction.specularAnisotropy = translucentSurfaceMaterial.specularAnisotropy;
+  translucentSurfaceMaterialInteraction.iorSpread = translucentSurfaceMaterial.iorSpread;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
 
 #ifdef RAY_TRACING_PRIMARY_RAY
@@ -238,7 +239,9 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.thicknessOrMeasurementDistance = polymorphicSurfaceMaterialInteraction.fdata2;
   translucentSurfaceMaterialInteraction.diffuseOpacity = polymorphicSurfaceMaterialInteraction.fdata3;
   translucentSurfaceMaterialInteraction.normalDetail = polymorphicSurfaceMaterialInteraction.fdata4;
-  translucentSurfaceMaterialInteraction.specularAnisotropy = uintBitsToFloat(polymorphicSurfaceMaterialInteraction.i32data0);
+  const vec2 optics = unpackFloat2x16(polymorphicSurfaceMaterialInteraction.i32data0);
+  translucentSurfaceMaterialInteraction.specularAnisotropy = optics.x;
+  translucentSurfaceMaterialInteraction.iorSpread = optics.y;
   translucentSurfaceMaterialInteraction.perceptualRoughness = polymorphicSurfaceMaterialInteraction.fdata5;
   translucentSurfaceMaterialInteraction.flags = polymorphicSurfaceMaterialInteraction.bdata0;
   translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex = polymorphicSurfaceMaterialInteraction.idata0;
@@ -285,6 +288,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   // Note: We don't store this in the G-buffer, so set it to 0.
   translucentSurfaceMaterialInteraction.normalDetail = 0.0f;
   translucentSurfaceMaterialInteraction.specularAnisotropy = translucentSurfaceMaterial.specularAnisotropy;
+  translucentSurfaceMaterialInteraction.iorSpread = translucentSurfaceMaterial.iorSpread;
   translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
   translucentSurfaceMaterialInteraction.baseReflectivity =
     gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity.x;
@@ -917,7 +921,7 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
   if (
     lobeInformation.diffuseReflectionPresent ||
     !lobeInformation.specularReflectionPresent ||
-    !lobeInformation.specularReflectionDirac ||
+    !lobeInformation.specularReflectionDirac || translucentSurfaceMaterialInteraction.iorSpread > 0.0f ||
     (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )
   {
@@ -1068,7 +1072,7 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
   // Note: Indicate transmission PSR should occur only if a specular transmission dirac lobe is present.
   if (
     !lobeInformation.specularTransmissionPresent ||
-    !lobeInformation.specularTransmissionDirac ||
+    !lobeInformation.specularTransmissionDirac || translucentSurfaceMaterialInteraction.iorSpread > 0.0f ||
     (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING) != 0
   )
   {

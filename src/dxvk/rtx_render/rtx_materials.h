@@ -1349,7 +1349,7 @@ struct RtTranslucentSurfaceMaterial {
     uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID, uint8_t openPbrTransmissionMode = 0,
     float openPbrTransmissionRoughness = 0.0f,
     const Vector3& openPbrTransmissionScatter = Vector3(0.0f), float openPbrTransmissionAnisotropy = 0.0f,
-    float openPbrSpecularAnisotropy = 0.0f) :
+    float openPbrSpecularAnisotropy = 0.0f, float openPbrIorSpread = 0.0f) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
@@ -1361,7 +1361,8 @@ struct RtTranslucentSurfaceMaterial {
     m_emissiveIntensity(emissiveIntensity), m_emissiveColorConstant(emissiveColorConstant),
     m_isThinWalled(isThinWalled), m_thinWallThickness(thinWallThickness), m_useDiffuseLayer(useDiffuseLayer), m_samplerIndex(samplerIndex),
     m_samplerFeedbackStamp(samplerFeedbackStamp),
-    m_packedSpecularAnisotropy(m_packedTransmissionRoughness ? glm::packHalf1x16(openPbrSpecularAnisotropy) : 0)
+    m_packedSpecularAnisotropy(m_packedTransmissionRoughness ? glm::packHalf1x16(openPbrSpecularAnisotropy) : 0),
+    m_packedIorSpread(!isThinWalled && openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrIorSpread) : 0)
   {
     if (openPbrTransmissionMode == 1 && !isThinWalled) {
       m_packedScatter[0] = glm::packHalf1x16(openPbrTransmissionScatter.x);
@@ -1443,8 +1444,11 @@ struct RtTranslucentSurfaceMaterial {
     // data[23]: OpenPBR surface anisotropy
     writeGPUHelper(data, offset, m_packedSpecularAnisotropy);
 
-    // data[24 - 31]
-    writeGPUPadding<16>(data, offset);
+    // data[24]: IOR difference between the Fraunhofer F and C lines
+    writeGPUHelper(data, offset, m_packedIorSpread);
+
+    // data[25 - 31]
+    writeGPUPadding<14>(data, offset);
 
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
@@ -1532,6 +1536,9 @@ private:
       if (hasVolumeScattering()) {
         m_cachedHash = XXH64(m_packedScatter, sizeof(m_packedScatter), m_cachedHash);
       }
+      if (m_packedIorSpread) {
+        m_cachedHash = XXH64(&m_packedIorSpread, sizeof(m_packedIorSpread), m_cachedHash);
+      }
     }
   }
 
@@ -1582,6 +1589,7 @@ private:
   float m_cachedEmissiveIntensity;
   uint16_t m_packedScatter[4] = {};
   uint16_t m_packedSpecularAnisotropy;
+  uint16_t m_packedIorSpread;
 };
 
 struct RtRayPortalSurfaceMaterial {

@@ -800,6 +800,8 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       static const pxr::TfToken kSpecularAnisotropy("inputs:openpbr_specular_roughness_anisotropy");
       static const pxr::TfToken kScatter("inputs:openpbr_transmission_scatter");
       static const pxr::TfToken kAnisotropy("inputs:openpbr_transmission_scatter_anisotropy");
+      static const pxr::TfToken kDispersion("inputs:openpbr_transmission_dispersion_scale");
+      static const pxr::TfToken kAbbe("inputs:openpbr_transmission_dispersion_abbe_number");
       float depthCm = 0.0f;
       pxr::GfVec3f color(1.0f);
       float ior = 1.5f;
@@ -807,6 +809,8 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       float specularAnisotropy = 0.0f;
       pxr::GfVec3f scatter(0.0f);
       float anisotropy = 0.0f;
+      float dispersionScale = 0.0f;
+      float abbeNumber = 20.0f;
       bool thinWalled = false;
       getOpenPbrAttribute(kDepth).Get(&depthCm);
       getOpenPbrAttribute(kColor).Get(&color);
@@ -816,6 +820,8 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       getOpenPbrAttribute(kSpecularAnisotropy).Get(&specularAnisotropy);
       getOpenPbrAttribute(kScatter).Get(&scatter);
       getOpenPbrAttribute(kAnisotropy).Get(&anisotropy);
+      getOpenPbrAttribute(kDispersion).Get(&dispersionScale);
+      getOpenPbrAttribute(kAbbe).Get(&abbeNumber);
 
       const bool hasVolume = !thinWalled && std::isfinite(depthCm) && depthCm > 0.0f;
       const auto finiteOr = [](float value, float fallback) {
@@ -834,6 +840,11 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       material.setEnableDiffuseLayer(false);
       material.setOpenPbrTransmissionMode(thinWalled || hasVolume ? 1u : 2u);
       material.setOpenPbrTransmissionRoughness(finiteOr(roughness, 0.0f));
+      if (!thinWalled && dispersionScale > 0.0f) {
+        const float scale = std::clamp(finiteOr(dispersionScale, 0.0f), 0.0f, 1.0f);
+        const float abbe = std::max(finiteOr(abbeNumber, 20.0f), 9.0f);
+        material.setOpenPbrTransmissionIorSpread((material.getRefractiveIndex() - 1.0f) * scale / abbe);
+      }
       if (material.getOpenPbrTransmissionRoughness() > 0.0f) {
         material.setOpenPbrTransmissionSpecularAnisotropy(finiteOr(specularAnisotropy, 0.0f));
       }

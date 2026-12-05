@@ -114,8 +114,8 @@ struct PathState : IBasePayloadState
 #endif
   // 1 when the ray in flight came from a diffuse sky-gather lobe (opaque diffuse reflection or transmission).
   // It gates skyIndirectRadianceScale on a sky miss, so reflections, refractions and cutouts stay physical.
-  // _flags has no free bit, so this takes its own byte.
-  uint8_t _skyGatherEligible;
+  // Bits 1–2 hold the spectral channel (0 = RGB until the first dispersive interface).
+  uint8_t _spectralAndSkyFlags;
 
   // Need to track pixel coordinate for sparse rendering where threads can remap to different pixels
   u16vec2 _pixelCoordinate;
@@ -435,8 +435,14 @@ struct PathState : IBasePayloadState
   // sky-miss path reads it to opt into skyIndirectRadianceScale.
   property bool skyGatherEligible
   {
-      get { return _skyGatherEligible != uint8_t(0u); }
-      set { _skyGatherEligible = newValue ? uint8_t(1u) : uint8_t(0u); }
+      get { return (_spectralAndSkyFlags & uint8_t(1u)) != uint8_t(0u); }
+      set { _spectralAndSkyFlags = (_spectralAndSkyFlags & uint8_t(6u)) | uint8_t(newValue ? 1u : 0u); }
+  }
+
+  property uint spectralChannel
+  {
+      get { return uint(_spectralAndSkyFlags) >> 1; }
+      set { _spectralAndSkyFlags = (_spectralAndSkyFlags & uint8_t(1u)) | uint8_t((newValue & 3u) << 1); }
   }
 
 #if SHARC_QUERY

@@ -74,6 +74,8 @@ Intermediate weights currently use the existing material and emit an import warn
 | inputs:openpbr_specular_roughness | 0 | Perceptual roughness from 0 to 1. |
 | inputs:openpbr_specular_ior | 1.5 | Dielectric index of refraction, clamped to the supported range of 1 to 3. |
 | inputs:openpbr_geometry_thin_walled | false | Treat a pane as a thin sheet and use its color at normal incidence. |
+| inputs:openpbr_transmission_dispersion_scale | 0 | Wavelength-dependent refraction in solid glass, scaled from 0 to 1. |
+| inputs:openpbr_transmission_dispersion_abbe_number | 20 | Abbe number at full dispersion scale. The minimum accepted value is 9. |
 
 Closed volumes with positive depth use Beer–Lambert absorption. Zero depth tints each refraction event and
 leaves the interior clear. Thin sheets use angle-dependent absorption across two dielectric interfaces.
@@ -96,8 +98,10 @@ Volume collisions share the path tracer’s indirect bounce budget. This impleme
 function to find light through subsequent path segments. It has no separate volume light sampling or caustic
 solver. The medium state represents one closed volume at a time.
 
-Dispersion, weighted opaque-to-translucent mixtures, and stacking coat and fuzz over transmission
-require separate integration.
+Solid glass with dispersion uses an RGB approximation to Cauchy's equation. The integrator samples
+one channel at the first dispersive interface, carries it through subsequent interfaces and reweights
+the path once. The effect is resolved by the stochastic path instead of primary surface replacement.
+Weighted opaque-to-translucent mixtures and stacking coat and fuzz over transmission require separate integration.
 
 ### USD OpenPBR Surface nodes
 

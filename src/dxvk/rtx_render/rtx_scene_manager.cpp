@@ -2682,7 +2682,8 @@ namespace dxvk {
       translucentMaterialData.getOpenPbrTransmissionRoughness(),
       translucentMaterialData.getOpenPbrTransmissionScatter(),
       translucentMaterialData.getOpenPbrTransmissionAnisotropy(),
-      translucentMaterialData.getOpenPbrTransmissionSpecularAnisotropy()
+      translucentMaterialData.getOpenPbrTransmissionSpecularAnisotropy(),
+      translucentMaterialData.getOpenPbrTransmissionIorSpread()
     };
   }
 

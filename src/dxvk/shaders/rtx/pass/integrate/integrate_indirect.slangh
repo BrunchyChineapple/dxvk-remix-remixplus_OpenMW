@@ -187,7 +187,9 @@ void integrate_indirect_pass(uvec2 threadIndex)
 
   // Read the medium material index
 
-  const uint mediumMaterialIndex = SharedMediumMaterialIndex[gbufferPixelCoordinate];
+  const uint packedMedium = SharedMediumMaterialIndex[gbufferPixelCoordinate];
+  const uint mediumMaterialIndex = packedMedium & SURFACE_INDEX_INVALID;
+  const uint spectralChannel = (packedMedium >> SURFACE_INDEX_BIT_COUNT) & 3u;
 
   // Load state data carried over from the direct integration pass
 
@@ -216,7 +218,7 @@ void integrate_indirect_pass(uvec2 threadIndex)
   
   integrateIndirectPath(
     gbufferPixelCoordinate, INTEGRATE_INDIRECT_SBT_OFFSET_STANDARD, indirectPathTextures,
-    geometryFlags, mediumMaterialIndex, rayOrigin, rayDirection,
+    geometryFlags, mediumMaterialIndex, spectralChannel, rayOrigin, rayDirection,
     throughput, coneRadius, firstHitPerceptualRoughness,
     firstSampledLobePdf, firstSampledSolidAnglePdf, gbufferSurfaceHitDistance, isNrcUpdate);
 }

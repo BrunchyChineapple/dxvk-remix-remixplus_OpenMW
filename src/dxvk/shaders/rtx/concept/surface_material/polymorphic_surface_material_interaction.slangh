@@ -76,7 +76,8 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   polymorphicSurfaceMaterialInteraction.fdata3 = translucentSurfaceMaterialInteraction.diffuseOpacity;
   polymorphicSurfaceMaterialInteraction.fdata4 = translucentSurfaceMaterialInteraction.normalDetail;
   polymorphicSurfaceMaterialInteraction.fdata5 = translucentSurfaceMaterialInteraction.perceptualRoughness;
-  polymorphicSurfaceMaterialInteraction.i32data0 = floatBitsToUint(translucentSurfaceMaterialInteraction.specularAnisotropy);
+  polymorphicSurfaceMaterialInteraction.i32data0 = packFloat2x16(vec2(
+    translucentSurfaceMaterialInteraction.specularAnisotropy, translucentSurfaceMaterialInteraction.iorSpread));
   polymorphicSurfaceMaterialInteraction.idata0 = translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex;
   polymorphicSurfaceMaterialInteraction.idata1 = translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor;
   polymorphicSurfaceMaterialInteraction.dlssControlMask = float4x32ToUnorm4x8(1.0f.rrrr);
@@ -148,6 +149,7 @@ void polymorphicSurfaceMaterialInteractionCalcSample(
   inout SurfaceMaterialInteractionSample surfaceMaterialInteractionSample,
   inout SurfaceMaterialInteractionLobeSample surfaceMaterialInteractionLobeSample,
   inout bool insideMedium, inout bool penetrateSurface,
+  inout uint spectralChannel,
   bool isPrimaryIndirectSample)
 {
   const vec4 tangentToWorldSpaceQuaternion =
@@ -179,12 +181,29 @@ void polymorphicSurfaceMaterialInteractionCalcSample(
 
     break;
   case uint(surfaceMaterialTypeTranslucent):
-    const TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteraction = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
+    TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteraction = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
+    vec3 spectralWeight = vec3(1.0f);
+    if (translucentSurfaceMaterialInteraction.iorSpread > 0.0f) {
+      // Keep the same sampled channel through every interface and apply its inverse selection PDF once.
+      if (spectralChannel == 0u) {
+        spectralChannel = 1u + min(uint(3.0f * getNextSampleBlueNoise(randomState)), 2u);
+        spectralWeight = vec3(0.0f);
+        spectralWeight[spectralChannel - 1u] = 3.0f;
+      }
+      translucentSurfaceMaterialInteraction.refractiveIndex = evalOpenPbrDispersedIor(
+        translucentSurfaceMaterialInteraction.refractiveIndex, translucentSurfaceMaterialInteraction.iorSpread,
+        sRGBPrimaryWavelengths[spectralChannel - 1u]);
+      if (translucentSurfaceMaterialInteraction.refractiveIndex <= 1.0f) {
+        translucentSurfaceMaterialInteraction.perceptualRoughness = 0.0f;
+      }
+    }
 
     translucentSurfaceMaterialInteractionCalcSample(
       translucentSurfaceMaterialInteraction, lobeRandom, randomState, tangentToWorldSpaceQuaternion, minimalRayInteraction,
       surfaceMaterialInteractionSample, surfaceMaterialInteractionLobeSample,
       insideMedium, penetrateSurface);
+
+    surfaceMaterialInteractionSample.throughput *= spectralWeight;
 
     break;
   case uint(surfaceMaterialTypeRayPortal):

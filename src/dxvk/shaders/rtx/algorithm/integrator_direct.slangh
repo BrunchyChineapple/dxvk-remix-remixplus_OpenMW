@@ -442,6 +442,7 @@ void sampleIndirectRayForFirstBounce(
   MinimalSurfaceInteraction primaryMinimalSurfaceInteraction,
   PolymorphicSurfaceMaterialInteraction primaryPolymorphicSurfaceMaterialInteraction,
   inout uint mediumMaterialIndex,
+  inout uint spectralChannel,
   inout bool insideMedium,
   out bool mediumChanged,
   out Ray sampledRay,
@@ -480,7 +481,7 @@ void sampleIndirectRayForFirstBounce(
   // a role in setting the continuation flag there, whereas here it just modifies the throughput. This is because russian roulette may
   // not be throughput based or may clamp the minimum probability like it does here in the direct integrator, so care must be taken to
   // not have this dispatch rays on otherwise invalid direction samples.
-  sampledRay = sampleDirection(randomState, insideMedium, throughput,
+  sampledRay = sampleDirection(randomState, insideMedium, throughput, spectralChannel,
                                primaryRay, primaryMinimalRayInteraction, primaryMinimalSurfaceInteraction,
                                primaryPolymorphicSurfaceMaterialInteraction,
                                firstRayPathSampledLobe, firstSampledLobePdf, firstSampledSolidAnglePdf,
@@ -512,7 +513,8 @@ void sampleAndStoreIndirectRayPathSample(
   PolymorphicSurfaceMaterialInteraction primaryPolymorphicSurfaceMaterialInteraction,
   inout GeometryFlags geometryFlags)
 {
-  uint mediumMaterialIndex = SharedMediumMaterialIndex[pixelCoordinate];
+  uint mediumMaterialIndex = SharedMediumMaterialIndex[pixelCoordinate] & SURFACE_INDEX_INVALID;
+  uint spectralChannel = 0u;
   bool insideMedium = geometryFlags.insideMedium;
 
   bool mediumChanged;
@@ -529,14 +531,15 @@ void sampleAndStoreIndirectRayPathSample(
                                   primaryMinimalRayInteraction, 
                                   primarySurfaceInteraction,
                                   primaryPolymorphicSurfaceMaterialInteraction,
-                                  mediumMaterialIndex, insideMedium, 
+                                  mediumMaterialIndex, spectralChannel, insideMedium,
                                   mediumChanged, sampledRay, throughput, perceptualRoughness, 
                                   firstRayPathSampledLobe, firstSampledLobePdf, firstSampledSolidAnglePdf, firstSampledLobeIsSpecular);
 
-  // Serialize out the Medium Material Index if it changed
-  if (mediumChanged)
+  // The upper two used bits carry the sampled spectral channel into indirect lighting.
+  if (mediumChanged || spectralChannel != 0u)
   {
-    imageStore(SharedMediumMaterialIndex, pixelCoordinate, mediumMaterialIndex);
+    imageStore(SharedMediumMaterialIndex, pixelCoordinate,
+      mediumMaterialIndex | (spectralChannel << SURFACE_INDEX_BIT_COUNT));
   }
 
   // Output the sampled lobe information for the Indirect integration pass
@@ -588,7 +591,7 @@ void integrateDirectPathStoreOutputs(
   // and darkens by the surface's depth below rtx.underwater.surfaceHeight, warm wavelengths first.
   if (cb.underwaterEnable != 0 && geometryFlags.primarySelectedIntegrationSurface)
   {
-    const uint surfaceMediumIndex = SharedMediumMaterialIndex[pixelCoordinate];
+    const uint surfaceMediumIndex = SharedMediumMaterialIndex[pixelCoordinate] & SURFACE_INDEX_INVALID;
     if (surfaceMediumIndex != SURFACE_INDEX_INVALID)
     {
       const float3 p = surfacePosition;

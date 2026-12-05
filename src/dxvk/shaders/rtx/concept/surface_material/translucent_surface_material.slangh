@@ -44,6 +44,15 @@ TranslucentSurfaceMaterial translucentSurfaceMaterialCreate(MemoryPolymorphicSur
 }
 
 // The eta argument is incident IOR divided by transmitted IOR.
+// Cauchy's equation calibrated to the Fraunhofer d, F and C lines.
+float evalOpenPbrDispersedIor(float ior, float iorSpread, float wavelength)
+{
+  const float inverseD = 1.0f / (587.56f * 587.56f);
+  const float inverseF = 1.0f / (486.13f * 486.13f);
+  const float inverseC = 1.0f / (656.27f * 656.27f);
+  return max(1.0f, ior + iorSpread * (rcp(wavelength * wavelength) - inverseD) / (inverseF - inverseC));
+}
+
 float evalOpenPbrTransmissionFresnel(float eta, float cosIncident)
 {
   const float cosI = saturate(abs(cosIncident));

@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR solid glass dispersion
+
+Sample individual RGB refraction paths with Cauchy's dispersion approximation through solid glass.
+
+- [OpenPBR transmission authoring](../documentation/OpenPbrOpaqueBase.md#absorbing-transmission)
+
 ### OpenPBR Surface constants from USD
 
 Recognize MaterialX OpenPBR Surface shader IDs and map supported authored constants to the renderer.

@@ -616,7 +616,8 @@ namespace {
           src.getOpenPbrTransmissionRoughness(),
           src.getOpenPbrTransmissionScatter(),
           src.getOpenPbrTransmissionAnisotropy(),
-          src.getOpenPbrTransmissionSpecularAnisotropy()
+          src.getOpenPbrTransmissionSpecularAnisotropy(),
+          src.getOpenPbrTransmissionIorSpread()
         } };
       }
       case MaterialDataType::RayPortal:

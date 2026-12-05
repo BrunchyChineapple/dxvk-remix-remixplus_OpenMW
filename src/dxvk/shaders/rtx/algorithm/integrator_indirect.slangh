@@ -108,7 +108,7 @@ PathState pathStateCreateEmpty(GeometryFlags geometryFlags)
 #if ENABLE_SHARC
   pathState.sharcDiffuseArrival = false;
 #endif
-  pathState.skyGatherEligible = false;
+  pathState._spectralAndSkyFlags = uint8_t(0u);
   pathState.segmentHitDistance = 0.0;
 
   pathState.rayMask = OBJECT_MASK_ALL | (geometryFlags.objectMask & OBJECT_MASK_ALL_DYNAMIC);
@@ -707,7 +707,7 @@ void integratePathVertex(
 
       // Note: If this sample is invalid the throughput and solid angle pdf will be set to 0.
       const Ray sampledRay = sampleDirection(
-        randomState, pathState.insideMedium, continuationThroughput,
+        randomState, pathState.insideMedium, continuationThroughput, pathState.spectralChannel,
         ray, rayInteraction, surfaceInteraction,
         polymorphicSurfaceMaterialInteraction,
         continuationLobe, sampledLobePdf, solidAnglePdf,
@@ -1454,7 +1454,7 @@ void integrateIndirectPath(
   u16vec2 gbufferPixelCoordinate,
   uint indirectSbtOffset,
   IndirectPathTextures indirectPathTextures,
-  GeometryFlags geometryFlags, uint mediumMaterialIndex, vec3 rayOrigin, vec3 rayDirection,
+  GeometryFlags geometryFlags, uint mediumMaterialIndex, uint spectralChannel, vec3 rayOrigin, vec3 rayDirection,
   vec3 throughput, float rayConeRadius, float firstHitPerceptualRoughness,
   float firstSampledLobePdf, float firstSampledSolidAnglePdf,
   float gbufferSurfaceHitDistance, bool isNrcUpdate)
@@ -1470,6 +1470,7 @@ void integrateIndirectPath(
   pathState.coneRadius = rayConeRadius;
   pathState.direction = rayDirection;
   pathState.mediumMaterialIndex = mediumMaterialIndex;
+  pathState.spectralChannel = spectralChannel;
   pathState.throughput = throughput;
   pathState.insideMedium = geometryFlags.insideMedium;
   pathState.accumulatedHitDistance = gbufferSurfaceHitDistance;

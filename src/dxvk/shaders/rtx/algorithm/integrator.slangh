@@ -123,6 +123,7 @@ float calculateSpreadAngleFromSolidAnglePdf(float incomingSpreadAngle, float sol
 
 Ray sampleDirection(
   inout RNG randomState, inout bool insideMedium, inout vec3 throughput,
+  inout uint spectralChannel,
   Ray ray, MinimalRayInteraction minimalRayInteraction, MinimalSurfaceInteraction minimalSurfaceInteraction,
   PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteraction,
   out uint8_t sampledLobe, out float sampledLobePdf, out float solidAnglePdf,
@@ -137,7 +138,7 @@ Ray sampleDirection(
   polymorphicSurfaceMaterialInteractionCalcSample(
     polymorphicSurfaceMaterialInteraction, randomState, minimalRayInteraction,
     surfaceMaterialInteractionSample, surfaceMaterialInteractionLobeSample,
-    insideMedium, penetrateSurface, isPrimaryIndirectSample);
+    insideMedium, penetrateSurface, spectralChannel, isPrimaryIndirectSample);
 
   sampledLobe = surfaceMaterialInteractionLobeSample.lobe;
   sampledLobePdf = surfaceMaterialInteractionLobeSample.pdf;
@@ -173,9 +174,10 @@ Ray sampleDirection(
   out uint8_t sampledLobe, bool isPrimaryIndirectSample)
 {
   float dummySampledLobePdf, dummySolidAnglePdf;
+  uint spectralChannel = 0u;
 
   return sampleDirection(
-    randomState, insideMedium, throughput,
+    randomState, insideMedium, throughput, spectralChannel,
     ray, minimalRayInteraction, minimalSurfaceInteraction,
     polymorphicSurfaceMaterialInteraction, sampledLobe, dummySampledLobePdf, dummySolidAnglePdf, isPrimaryIndirectSample);
 }
