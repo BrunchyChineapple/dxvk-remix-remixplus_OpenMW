@@ -2663,6 +2663,9 @@ namespace dxvk {
 
     const uint32_t transmissionMode = translucentMaterialData.getOpenPbrTransmissionMode();
     const float ior = translucentMaterialData.getRefractiveIndex();
+    const auto* diffuseView = translucentMaterialData.getTransmittanceTexture().getImageView();
+    const bool diffuseSrgb = RtxOptions::linearizeSrgbTextures() &&
+      diffuseView != nullptr && TextureUtils::isSRGB(diffuseView->info().format);
     return RtTranslucentSurfaceMaterial{
       normalTextureIndex,
       transmittanceTextureIndex,
@@ -2684,7 +2687,10 @@ namespace dxvk {
       translucentMaterialData.getOpenPbrTransmissionAnisotropy(),
       translucentMaterialData.getOpenPbrTransmissionSpecularAnisotropy(),
       translucentMaterialData.getOpenPbrTransmissionIorSpread(),
-      translucentMaterialData.getOpenPbrGlassLayers()
+      translucentMaterialData.getOpenPbrGlassLayers(),
+      translucentMaterialData.getOpenPbrOpaqueFraction(),
+      translucentMaterialData.getOpenPbrDiffuseParameters(),
+      diffuseSrgb
     };
   }
 

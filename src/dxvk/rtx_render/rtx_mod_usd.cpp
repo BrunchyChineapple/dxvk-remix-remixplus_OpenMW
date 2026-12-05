@@ -790,93 +790,150 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
     constexpr size_t prefixLength = sizeof("inputs:openpbr_") - 1;
     return shader.GetAttribute(pxr::TfToken(str::format("inputs:", name.GetText() + prefixLength)));
   };
+  const auto getNativeImage = [&](const pxr::TfToken& inputName, const pxr::TfToken& nodeId) -> Rc<ManagedTexture> {
+    static const pxr::TfToken kOutput("out");
+    static const pxr::TfToken kFile("inputs:file");
+    static const pxr::TfToken kTexcoord("texcoord");
+    const auto input = shaderSchema.GetInput(inputName);
+    if (!input)
+      return nullptr;
+    const auto sources = input.GetConnectedSources();
+    if (sources.size() != 1 || sources[0].sourceType != pxr::UsdShadeAttributeType::Output ||
+        sources[0].sourceName != kOutput)
+      return nullptr;
+    const pxr::UsdShadeShader image(sources[0].source.GetPrim());
+    pxr::TfToken id;
+    if (!image || !image.GetIdAttr().Get(&id) || id != nodeId)
+      return nullptr;
+    const auto texcoord = image.GetInput(kTexcoord);
+    if (texcoord && (texcoord.HasConnectedSource() || texcoord.GetAttr().HasAuthoredValueOpinion()))
+      return nullptr;
+    auto texture = getTexture(args, image.GetPrim(), kFile, preloadTextures);
+    if (texture.ptr() != nullptr)
+      importedImageInputs.push_back(inputName);
+    return texture;
+  };
+  static const pxr::TfToken kImageColor("ND_image_color3");
+  static const pxr::TfToken kImageFloat("ND_image_float");
+
   static const pxr::TfToken kTransmissionWeight("inputs:openpbr_transmission_weight");
   float transmissionWeight = 0.0f;
   const bool authoredTransmission = getOpenPbrAttribute(kTransmissionWeight).Get(&transmissionWeight);
-  if (materialType != RtSurfaceMaterialType::RayPortal && authoredTransmission && transmissionWeight > 0.0f) {
-    if (transmissionWeight == 1.0f) {
-      static const pxr::TfToken kDepth("inputs:openpbr_transmission_depth");
-      static const pxr::TfToken kColor("inputs:openpbr_transmission_color");
-      static const pxr::TfToken kIor("inputs:openpbr_specular_ior");
-      static const pxr::TfToken kThinWalled("inputs:openpbr_geometry_thin_walled");
-      static const pxr::TfToken kRoughness("inputs:openpbr_specular_roughness");
-      static const pxr::TfToken kSpecularAnisotropy("inputs:openpbr_specular_roughness_anisotropy");
-      static const pxr::TfToken kScatter("inputs:openpbr_transmission_scatter");
-      static const pxr::TfToken kAnisotropy("inputs:openpbr_transmission_scatter_anisotropy");
-      static const pxr::TfToken kDispersion("inputs:openpbr_transmission_dispersion_scale");
-      static const pxr::TfToken kAbbe("inputs:openpbr_transmission_dispersion_abbe_number");
-      float depthCm = 0.0f;
-      pxr::GfVec3f color(1.0f);
-      float ior = 1.5f;
-      float roughness = nativeOpenPbr ? 0.3f : 0.0f;
-      float specularAnisotropy = 0.0f;
-      pxr::GfVec3f scatter(0.0f);
-      float anisotropy = 0.0f;
-      float dispersionScale = 0.0f;
-      float abbeNumber = 20.0f;
-      bool thinWalled = false;
-      getOpenPbrAttribute(kDepth).Get(&depthCm);
-      getOpenPbrAttribute(kColor).Get(&color);
-      getOpenPbrAttribute(kIor).Get(&ior);
-      getOpenPbrAttribute(kThinWalled).Get(&thinWalled);
-      getOpenPbrAttribute(kRoughness).Get(&roughness);
-      getOpenPbrAttribute(kSpecularAnisotropy).Get(&specularAnisotropy);
-      getOpenPbrAttribute(kScatter).Get(&scatter);
-      getOpenPbrAttribute(kAnisotropy).Get(&anisotropy);
-      getOpenPbrAttribute(kDispersion).Get(&dispersionScale);
-      getOpenPbrAttribute(kAbbe).Get(&abbeNumber);
+  if (materialType != RtSurfaceMaterialType::RayPortal && authoredTransmission &&
+      std::isfinite(transmissionWeight) && transmissionWeight > 0.0f) {
+    static const pxr::TfToken kDepth("inputs:openpbr_transmission_depth");
+    static const pxr::TfToken kColor("inputs:openpbr_transmission_color");
+    static const pxr::TfToken kIor("inputs:openpbr_specular_ior");
+    static const pxr::TfToken kThinWalled("inputs:openpbr_geometry_thin_walled");
+    static const pxr::TfToken kRoughness("inputs:openpbr_specular_roughness");
+    static const pxr::TfToken kSpecularAnisotropy("inputs:openpbr_specular_roughness_anisotropy");
+    static const pxr::TfToken kScatter("inputs:openpbr_transmission_scatter");
+    static const pxr::TfToken kAnisotropy("inputs:openpbr_transmission_scatter_anisotropy");
+    static const pxr::TfToken kDispersion("inputs:openpbr_transmission_dispersion_scale");
+    static const pxr::TfToken kAbbe("inputs:openpbr_transmission_dispersion_abbe_number");
+    float depthCm = 0.0f;
+    pxr::GfVec3f color(1.0f);
+    float ior = 1.5f;
+    float roughness = nativeOpenPbr ? 0.3f : 0.0f;
+    float specularAnisotropy = 0.0f;
+    pxr::GfVec3f scatter(0.0f);
+    float anisotropy = 0.0f;
+    float dispersionScale = 0.0f;
+    float abbeNumber = 20.0f;
+    bool thinWalled = false;
+    getOpenPbrAttribute(kDepth).Get(&depthCm);
+    getOpenPbrAttribute(kColor).Get(&color);
+    getOpenPbrAttribute(kIor).Get(&ior);
+    getOpenPbrAttribute(kThinWalled).Get(&thinWalled);
+    getOpenPbrAttribute(kRoughness).Get(&roughness);
+    getOpenPbrAttribute(kSpecularAnisotropy).Get(&specularAnisotropy);
+    getOpenPbrAttribute(kScatter).Get(&scatter);
+    getOpenPbrAttribute(kAnisotropy).Get(&anisotropy);
+    getOpenPbrAttribute(kDispersion).Get(&dispersionScale);
+    getOpenPbrAttribute(kAbbe).Get(&abbeNumber);
 
-      const bool hasVolume = !thinWalled && std::isfinite(depthCm) && depthCm > 0.0f;
-      const auto finiteOr = [](float value, float fallback) {
-        return std::isfinite(value) ? value : fallback;
-      };
-      auto getOpenPbrTexture = [&](const pxr::UsdPrim& prim, const pxr::TfToken& name) {
-        return name == TranslucentMaterialData::getTransmittanceTextureToken() ? Rc<ManagedTexture>{} : getTextureFunctor(prim, name);
-      };
-      auto material = TranslucentMaterialData::deserialize(getOpenPbrTexture, shader);
-      material.setRefractiveIndex(finiteOr(ior, 1.5f));
-      material.setTransmittanceColor(Vector3(finiteOr(color[0], 1.0f), finiteOr(color[1], 1.0f), finiteOr(color[2], 1.0f)));
-      material.setEnableThinWalled(thinWalled);
-      material.setThinWallThickness(1.0f);
-      material.setTransmittanceMeasurementDistance(hasVolume
-        ? depthCm * (RtxOptions::getMeterToWorldUnitScale() / 100.0f) : 1.0f);
-      material.setEnableDiffuseLayer(false);
-      material.setOpenPbrTransmissionMode(thinWalled || hasVolume ? 1u : 2u);
-      material.setOpenPbrTransmissionRoughness(finiteOr(roughness, 0.0f));
-      if (!thinWalled && dispersionScale > 0.0f) {
-        const float scale = std::clamp(finiteOr(dispersionScale, 0.0f), 0.0f, 1.0f);
-        const float abbe = std::max(finiteOr(abbeNumber, 20.0f), 9.0f);
-        material.setOpenPbrTransmissionIorSpread((material.getRefractiveIndex() - 1.0f) * scale / abbe);
-      }
-      float coatWeight = 0.0f;
-      float coatRoughness = 0.0f;
-      float fuzzWeight = 0.0f;
-      float fuzzRoughness = 0.5f;
-      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrCoatWeightToken()).Get(&coatWeight);
-      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrCoatRoughnessToken()).Get(&coatRoughness);
-      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrFuzzWeightToken()).Get(&fuzzWeight);
-      getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrFuzzRoughnessToken()).Get(&fuzzRoughness);
-      const uint32_t layers = glm::packUnorm4x8(glm::vec4(
-        finiteOr(coatWeight, 0.0f), finiteOr(coatRoughness, 0.0f),
-        finiteOr(fuzzWeight, 0.0f), finiteOr(fuzzRoughness, 0.5f)));
-      if ((layers & 0x00ff00ffu) != 0) {
-        material.setOpenPbrGlassLayers(layers);
-      }
-      if (material.getOpenPbrTransmissionRoughness() > 0.0f) {
-        material.setOpenPbrTransmissionSpecularAnisotropy(finiteOr(specularAnisotropy, 0.0f));
-      }
-      if (hasVolume) {
-        const Vector3 scattering(finiteOr(scatter[0], 0.0f), finiteOr(scatter[1], 0.0f), finiteOr(scatter[2], 0.0f));
-        material.setOpenPbrTransmissionScatter(scattering);
-        if (material.getOpenPbrTransmissionScatter() != Vector3(0.0f)) {
-          material.setOpenPbrTransmissionAnisotropy(finiteOr(anisotropy, 0.0f));
-        }
-      }
-      warnAboutIgnoredConnections();
-      return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(std::move(material), particleSystem, shouldIgnore)) };
+    const bool hasVolume = !thinWalled && std::isfinite(depthCm) && depthCm > 0.0f;
+    const auto finiteOr = [](float value, float fallback) {
+      return std::isfinite(value) ? value : fallback;
+    };
+    auto getOpenPbrTexture = [&](const pxr::UsdPrim& prim, const pxr::TfToken& name) {
+      return name == TranslucentMaterialData::getTransmittanceTextureToken() ? Rc<ManagedTexture>{} : getTextureFunctor(prim, name);
+    };
+    auto material = TranslucentMaterialData::deserialize(getOpenPbrTexture, shader);
+    material.setRefractiveIndex(finiteOr(ior, 1.5f));
+    material.setTransmittanceColor(Vector3(finiteOr(color[0], 1.0f), finiteOr(color[1], 1.0f), finiteOr(color[2], 1.0f)));
+    material.setEnableThinWalled(thinWalled);
+    material.setThinWallThickness(1.0f);
+    material.setTransmittanceMeasurementDistance(hasVolume
+      ? depthCm * (RtxOptions::getMeterToWorldUnitScale() / 100.0f) : 1.0f);
+    material.setEnableDiffuseLayer(false);
+    material.setOpenPbrTransmissionMode(thinWalled || hasVolume ? 1u : 2u);
+    material.setOpenPbrTransmissionRoughness(finiteOr(roughness, 0.0f));
+    if (!thinWalled && dispersionScale > 0.0f) {
+      const float scale = std::clamp(finiteOr(dispersionScale, 0.0f), 0.0f, 1.0f);
+      const float abbe = std::max(finiteOr(abbeNumber, 20.0f), 9.0f);
+      material.setOpenPbrTransmissionIorSpread((material.getRefractiveIndex() - 1.0f) * scale / abbe);
     }
+    float coatWeight = 0.0f;
+    float coatRoughness = 0.0f;
+    float fuzzWeight = 0.0f;
+    float fuzzRoughness = 0.5f;
+    getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrCoatWeightToken()).Get(&coatWeight);
+    getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrCoatRoughnessToken()).Get(&coatRoughness);
+    getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrFuzzWeightToken()).Get(&fuzzWeight);
+    getOpenPbrAttribute(OpaqueMaterialData::getOpenPbrFuzzRoughnessToken()).Get(&fuzzRoughness);
+    const uint32_t layers = glm::packUnorm4x8(glm::vec4(
+      finiteOr(coatWeight, 0.0f), finiteOr(coatRoughness, 0.0f),
+      finiteOr(fuzzWeight, 0.0f), finiteOr(fuzzRoughness, 0.5f)));
+    if ((layers & 0x00ff00ffu) != 0) {
+      material.setOpenPbrGlassLayers(layers);
+    }
+    if (material.getOpenPbrTransmissionRoughness() > 0.0f) {
+      material.setOpenPbrTransmissionSpecularAnisotropy(finiteOr(specularAnisotropy, 0.0f));
+    }
+    if (hasVolume) {
+      const Vector3 scattering(finiteOr(scatter[0], 0.0f), finiteOr(scatter[1], 0.0f), finiteOr(scatter[2], 0.0f));
+      material.setOpenPbrTransmissionScatter(scattering);
+      if (material.getOpenPbrTransmissionScatter() != Vector3(0.0f)) {
+        material.setOpenPbrTransmissionAnisotropy(finiteOr(anisotropy, 0.0f));
+      }
+    }
+    if (transmissionWeight < 1.0f) {
+      static const pxr::TfToken kBaseColor("inputs:openpbr_base_color");
+      static const pxr::TfToken kBaseWeight("inputs:openpbr_base_weight");
+      static const pxr::TfToken kDiffuseRoughness("inputs:openpbr_base_diffuse_roughness");
+      pxr::GfVec3f baseColor(0.8f);
+      float baseWeight = 1.0f;
+      float diffuseRoughness = nativeOpenPbr ? 0.0f : material.getOpenPbrTransmissionRoughness();
+      const bool authoredBaseColor = getOpenPbrAttribute(kBaseColor).Get(&baseColor);
+      getOpenPbrAttribute(kBaseWeight).Get(&baseWeight);
+      getOpenPbrAttribute(kDiffuseRoughness).Get(&diffuseRoughness);
 
-    Logger::warn(str::format("OpenPBR transmission currently requires weight 0 or 1 on ", shader.GetPath().GetString()));
+      Vector3 linearColor;
+      if (nativeOpenPbr || authoredBaseColor) {
+        linearColor = Vector3(finiteOr(baseColor[0], 0.8f), finiteOr(baseColor[1], 0.8f), finiteOr(baseColor[2], 0.8f));
+      } else {
+        pxr::GfVec3f gamma(0.2f);
+        shader.GetAttribute(OpaqueMaterialData::getAlbedoConstantToken()).Get(&gamma);
+        linearColor = sRGBGammaToLinear(clamp(Vector3(finiteOr(gamma[0], 0.2f),
+          finiteOr(gamma[1], 0.2f), finiteOr(gamma[2], 0.2f)), Vector3(0.0f), Vector3(1.0f)));
+      }
+
+      auto diffuseImage = nativeOpenPbr
+        ? getNativeImage(pxr::TfToken("base_color"), kImageColor)
+        : getTextureFunctor(shader, OpaqueMaterialData::getAlbedoOpacityTextureToken());
+      if (diffuseImage.ptr() != nullptr) {
+        material.setTransmittanceTexture(TextureRef(std::move(diffuseImage)));
+        linearColor = Vector3(1.0f);
+      }
+      const float weight = std::clamp(finiteOr(baseWeight, 1.0f), 0.0f, 1.0f);
+      const auto gammaColor = sRGBLinearToGamma(clamp(linearColor, Vector3(0.0f), Vector3(1.0f)) * weight);
+      material.setOpenPbrDiffuseParameters(glm::packUnorm4x8(glm::vec4(
+        gammaColor.x, gammaColor.y, gammaColor.z, finiteOr(diffuseRoughness, 0.0f))));
+      material.setOpenPbrOpaqueFraction(1.0f - transmissionWeight);
+    }
+    warnAboutIgnoredConnections();
+    return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(std::move(material), particleSystem, shouldIgnore)) };
   }
 
   switch (materialType) {
@@ -903,31 +960,6 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       material.setMetallicConstant(std::isfinite(metalness) ? metalness : 0.0f);
       material.setRoughnessConstant(std::isfinite(roughness) ? roughness : 0.3f);
 
-      const auto getNativeImage = [&](const pxr::TfToken& inputName, const pxr::TfToken& nodeId) -> Rc<ManagedTexture> {
-        static const pxr::TfToken kOutput("out");
-        static const pxr::TfToken kFile("inputs:file");
-        static const pxr::TfToken kTexcoord("texcoord");
-        const auto input = shaderSchema.GetInput(inputName);
-        if (!input)
-          return nullptr;
-        const auto sources = input.GetConnectedSources();
-        if (sources.size() != 1 || sources[0].sourceType != pxr::UsdShadeAttributeType::Output ||
-            sources[0].sourceName != kOutput)
-          return nullptr;
-        const pxr::UsdShadeShader image(sources[0].source.GetPrim());
-        pxr::TfToken id;
-        if (!image || !image.GetIdAttr().Get(&id) || id != nodeId)
-          return nullptr;
-        const auto texcoord = image.GetInput(kTexcoord);
-        if (texcoord && (texcoord.HasConnectedSource() || texcoord.GetAttr().HasAuthoredValueOpinion()))
-          return nullptr;
-        auto texture = getTexture(args, image.GetPrim(), kFile, preloadTextures);
-        if (texture.ptr() != nullptr)
-          importedImageInputs.push_back(inputName);
-        return texture;
-      };
-      static const pxr::TfToken kImageColor("ND_image_color3");
-      static const pxr::TfToken kImageFloat("ND_image_float");
       if (auto image = getNativeImage(pxr::TfToken("base_color"), kImageColor); image.ptr() != nullptr) {
         material.setAlbedoOpacityTexture(TextureRef(std::move(image)));
         material.setAlbedoTint(sRGBLinearToGamma(Vector3(weight)));

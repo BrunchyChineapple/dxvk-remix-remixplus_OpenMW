@@ -1349,7 +1349,8 @@ struct RtTranslucentSurfaceMaterial {
     uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID, uint8_t openPbrTransmissionMode = 0,
     float openPbrTransmissionRoughness = 0.0f,
     const Vector3& openPbrTransmissionScatter = Vector3(0.0f), float openPbrTransmissionAnisotropy = 0.0f,
-    float openPbrSpecularAnisotropy = 0.0f, float openPbrIorSpread = 0.0f, uint32_t openPbrLayers = 0u) :
+    float openPbrSpecularAnisotropy = 0.0f, float openPbrIorSpread = 0.0f, uint32_t openPbrLayers = 0u,
+    float openPbrOpaqueFraction = 0.0f, uint32_t openPbrDiffuseParameters = 0u, bool diffuseTextureIsSrgb = false) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
@@ -1363,7 +1364,10 @@ struct RtTranslucentSurfaceMaterial {
     m_samplerFeedbackStamp(samplerFeedbackStamp),
     m_packedSpecularAnisotropy(m_packedTransmissionRoughness ? glm::packHalf1x16(openPbrSpecularAnisotropy) : 0),
     m_packedIorSpread(!isThinWalled && openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrIorSpread) : 0),
-    m_openPbrLayers(openPbrTransmissionMode != 0 ? openPbrLayers : 0u)
+    m_openPbrLayers(openPbrTransmissionMode != 0 ? openPbrLayers : 0u),
+    m_openPbrDiffuseParameters(openPbrOpaqueFraction > 0.0f ? openPbrDiffuseParameters : 0u),
+    m_packedOpaqueFraction(openPbrTransmissionMode != 0 ? glm::packHalf1x16(openPbrOpaqueFraction) : 0u),
+    m_diffuseTextureIsSrgb(openPbrOpaqueFraction > 0.0f && diffuseTextureIsSrgb)
   {
     if (openPbrTransmissionMode == 1 && !isThinWalled) {
       m_packedScatter[0] = glm::packHalf1x16(openPbrTransmissionScatter.x);
@@ -1397,6 +1401,8 @@ struct RtTranslucentSurfaceMaterial {
     } else if (m_useDiffuseLayer || getEnableDiffuseLayerOverrideHack()) {
       flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER;
     }
+    if (m_diffuseTextureIsSrgb)
+      flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_DIFFUSE_SRGB;
 
     // data[0- 1]
     writeGPUHelper(data, offset, flags);
@@ -1448,12 +1454,14 @@ struct RtTranslucentSurfaceMaterial {
     // data[24]: IOR difference between the Fraunhofer F and C lines
     writeGPUHelper(data, offset, m_packedIorSpread);
 
-    // data[25]: padding
-    writeGPUPadding<2>(data, offset);
+    // data[25]: fraction backed by a diffuse substrate
+    writeGPUHelper(data, offset, m_packedOpaqueFraction);
     // data[26 - 27]: coat weight, coat roughness, fuzz weight and fuzz roughness
     writeGPUHelperExplicit<4>(data, offset, m_openPbrLayers);
-    // data[28 - 31]
-    writeGPUPadding<8>(data, offset);
+    // data[28 - 29]: gamma-encoded diffuse color and linear diffuse roughness
+    writeGPUHelperExplicit<4>(data, offset, m_openPbrDiffuseParameters);
+    // data[30 - 31]
+    writeGPUPadding<4>(data, offset);
 
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
@@ -1492,7 +1500,7 @@ private:
 
   void updateCachedHash() {
     static_assert(
-      sizeof(*this) == 112,
+      sizeof(*this) == 120,
       "add new member for hashing if needed: add a MEMBER into the struct + add a VALUE into the list-init"
     );
     struct HashStruct {
@@ -1547,6 +1555,11 @@ private:
       if (m_openPbrLayers) {
         m_cachedHash = XXH64(&m_openPbrLayers, sizeof(m_openPbrLayers), m_cachedHash);
       }
+      if (m_packedOpaqueFraction) {
+        m_cachedHash = XXH64(&m_packedOpaqueFraction, sizeof(m_packedOpaqueFraction), m_cachedHash);
+        m_cachedHash = XXH64(&m_openPbrDiffuseParameters, sizeof(m_openPbrDiffuseParameters), m_cachedHash);
+        m_cachedHash = XXH64(&m_diffuseTextureIsSrgb, sizeof(m_diffuseTextureIsSrgb), m_cachedHash);
+      }
     }
   }
 
@@ -1599,6 +1612,9 @@ private:
   uint16_t m_packedSpecularAnisotropy;
   uint16_t m_packedIorSpread;
   uint32_t m_openPbrLayers;
+  uint32_t m_openPbrDiffuseParameters;
+  uint16_t m_packedOpaqueFraction;
+  bool m_diffuseTextureIsSrgb;
 };
 
 struct RtRayPortalSurfaceMaterial {

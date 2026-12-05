@@ -31,6 +31,7 @@ static const uint8_t opaqueLobeTypeDiffuseTransmission = uint8_t(3u);
 
 static const uint8_t translucentLobeTypeSpecularReflection = uint8_t(0u);
 static const uint8_t translucentLobeTypeSpecularTransmission = uint8_t(1u);
+static const uint8_t translucentLobeTypeDiffuseReflection = uint8_t(2u);
 
 struct MemoryPolymorphicSurfaceMaterial
 {
@@ -156,12 +157,14 @@ struct TranslucentSurfaceMaterial
   float16_t specularAnisotropy;
   // 24: OpenPBR dispersion, IOR difference between the Fraunhofer F and C lines
   float16_t iorSpread;
-  uint16_t reserved;
+  float16_t opaqueFraction;
   // 26-27: OpenPBR coat and fuzz controls
   uint32_t openPbrLayers;
+  // 28-29: OpenPBR diffuse color (gamma) and diffuse roughness
+  uint32_t openPbrDiffuseParameters;
 
   // padding (to keep size matching with MemoryPolymorphicSurfaceMaterial)
-  uint16_t data[4];
+  uint16_t data[2];
 };
 
 struct RayPortalSurfaceMaterial
@@ -259,6 +262,8 @@ struct TranslucentSurfaceMaterialInteraction
   float specularAnisotropy;
   float iorSpread;
   uint32_t openPbrLayers;
+  float opaqueFraction;
+  float diffuseRoughness;
   float normalDetail; // 1.0 - dot(shadingNormal, interpolatedNormal)
 
   float baseReflectivity;

@@ -92,7 +92,10 @@ GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfa
 
   // Note: Translucent materials do not have a standard diffuse albedo in the primary GBuffer. Decal-modified
   // translucent diffuse layers are patched by the deferred decal pass so the ordinary glass path preserves legacy transmission.
-  gBufferMemoryPolymorphicSurfaceMaterialInteraction.albedo = surfaceMaterialInteractionSerializationDataFallbackAlbedo;
+  const bool partialTransmission = translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f;
+  gBufferMemoryPolymorphicSurfaceMaterialInteraction.albedo = partialTransmission
+    ? f16vec3(translucentSurfaceMaterialInteraction.diffuseColor * translucentSurfaceMaterialInteraction.opaqueFraction)
+    : surfaceMaterialInteractionSerializationDataFallbackAlbedo;
   // Note: Not completely equatable as the translucent material only uses a single component base reflectivity, but we include it just
   // for completeness (the actual deserialization will not read from this value, but it could if it wanted to).
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity = f16vec3(translucentSurfaceMaterialInteraction.baseReflectivity);
@@ -100,7 +103,7 @@ GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfa
   // Diffuse albedo and transmittance color textures are mutually exclusive; if the diffuse layer is enabled, then
   // trasmittanceColor is always read from the material buffer directly, and we only encode one of them here.
   const bool useDiffuseLayer = (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER) != 0;
-  const vec3 variableColor = useDiffuseLayer ?
+  const vec3 variableColor = (useDiffuseLayer || partialTransmission) ?
     translucentSurfaceMaterialInteraction.diffuseColor :
     translucentSurfaceMaterialInteraction.transmittanceColor;
 

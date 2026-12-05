@@ -78,6 +78,8 @@ static const uint8_t surfaceMaterialTypeMask = uint8_t(0x3u);
 #define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS (1 << 4)
 // flags overlap with type field when in gbuffer, which occupies last 2 bits.
 #define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_MASK 0x3F
+// Used only by an in-register direct-lighting adapter, outside the serialized mask.
+#define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING (1 << 6)
 
 
 // Bits for the flags word of a surface material extension entry (SubsurfaceMaterial layout,
@@ -97,5 +99,6 @@ static const uint8_t surfaceMaterialTypeMask = uint8_t(0x3u);
 #define TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_TRANSMISSION (1 << COMMON_MATERIAL_FLAG_TYPE_OFFSET(1))
 #define TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT (1 << COMMON_MATERIAL_FLAG_TYPE_OFFSET(2))
 #define TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_VOLUME_SCATTERING (1 << COMMON_MATERIAL_FLAG_TYPE_OFFSET(3))
+#define TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_DIFFUSE_SRGB (1 << COMMON_MATERIAL_FLAG_TYPE_OFFSET(4))
 
 #endif // ifndef SHARED_CONSTANTS_H

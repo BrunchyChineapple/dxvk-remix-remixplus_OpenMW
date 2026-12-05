@@ -2439,6 +2439,26 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjec
   MinimalRayInteraction minimalRayInteraction,
   vec3 inputDirection)
 {
+  if ((opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0) {
+    const auto material = opaqueSurfaceMaterialInteraction;
+    const float nDotL = dot(material.shadingNormal, inputDirection);
+    const float nDotV = dot(material.shadingNormal, minimalRayInteraction.viewDirection);
+    SurfaceMaterialInteractionSplitWeight weight = (SurfaceMaterialInteractionSplitWeight)0;
+    if (nDotL > 0.0f && nDotV > 0.0f) {
+      weight.diffuseReflectionWeight = material.opacity * nDotL * evalOpenPbrDiffuseThroughGloss(
+        material.albedo, uintBitsToFloat(material.openPbrOptics), material.isotropicRoughness, material.baseReflectivity.x,
+        dot(inputDirection, minimalRayInteraction.viewDirection), nDotL, nDotV);
+      if (material.openPbrLayers != 0u) {
+        const OpenPbrLayers layers = unpackOpenPbrLayers(material.openPbrLayers);
+        const float fuzzView = layers.fuzzWeight > 0.0f
+          ? layers.fuzzWeight * saturate(openPbrFuzzCoefficients(layers.fuzzRoughness, nDotV).z) : 0.0f;
+        const vec2 layerTransmittance = openPbrLayerTransmission(layers, nDotV, nDotL, fuzzView);
+        weight.diffuseReflectionWeight *= layerTransmittance.x * layerTransmittance.y;
+      }
+    }
+    return weight;
+  }
+
   const vec4 tangentToWorldSpaceQuaternion =
     quaternionCreateOrientation(materialTangentSpaceNormal, opaqueSurfaceMaterialInteraction.shadingNormal);
   const vec4 worldToTangentSpaceQuaternion = quaternionInverse(tangentToWorldSpaceQuaternion);

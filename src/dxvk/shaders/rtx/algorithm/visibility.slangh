@@ -211,7 +211,10 @@ vec3 handleVisibilityVertex<let VisibilityMode : uint>(Ray ray, RayHitInfo rayHi
         const float insideFresnel = evalOpenPbrTransmissionFresnel(ior, cosT);
         const vec3 absorption = transmittanceToAttenuationCoefficient(translucentSurfaceMaterialInteraction.transmittanceColor, 1.0f);
         const vec3 volumeAttenuation = evalBeerLambertAttenuation(absorption, rcp(max(cosT, materialEpsilon)));
-        return evalThinTransmissionGeometricSeriesThroughput(outsideFresnel, insideFresnel, volumeAttenuation);
+        if (outsideFresnel >= 1.0f || insideFresnel >= 1.0f)
+          return vec3(0.0f);
+        return (1.0f - translucentSurfaceMaterial.opaqueFraction) *
+          evalThinTransmissionGeometricSeriesThroughput(outsideFresnel, insideFresnel, volumeAttenuation);
       }
 
       // Approximate the attenuation distance based on the triangle normal

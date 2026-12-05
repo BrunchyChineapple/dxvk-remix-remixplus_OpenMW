@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR partial transmission
+
+Blend diffuse and transmitting substrates under the same dielectric reflection and retain the medium on refracted paths.
+
+- [Partial transmission authoring](../documentation/OpenPbrOpaqueBase.md#absorbing-transmission)
+
 ### OpenPBR glass coat and fuzz
 
 Sample the neutral coat and fuzz layers over glass while carrying the underlying dielectric medium.

@@ -166,7 +166,9 @@
   X(OpenPbrTransmissionAnisotropy, unused_in_usd_openpbr_scatter_g, float, -0.99f, 0.99f, 0.f) \
   X(OpenPbrTransmissionSpecularAnisotropy, unused_in_usd_openpbr_specular_anisotropy, float, 0.f, 1.f, 0.f) \
   X(OpenPbrTransmissionIorSpread, unused_in_usd_openpbr_ior_spread, float, 0.f, 2.f / 9.f, 0.f) \
-  X(OpenPbrGlassLayers, unused_in_usd_openpbr_glass_layers, uint32_t, 0u, UINT32_MAX, 0u)
+  X(OpenPbrGlassLayers, unused_in_usd_openpbr_glass_layers, uint32_t, 0u, UINT32_MAX, 0u) \
+  X(OpenPbrOpaqueFraction, unused_in_usd_openpbr_opaque_fraction, float, 0.f, 1.f, 0.f) \
+  X(OpenPbrDiffuseParameters, unused_in_usd_openpbr_diffuse_parameters, uint32_t, 0u, UINT32_MAX, 0u)
 
 #define LIST_TRANSLUCENT_MATERIAL_PARAMS(X)\
   LIST_TRANSLUCENT_MATERIAL_TEXTURES(X) \

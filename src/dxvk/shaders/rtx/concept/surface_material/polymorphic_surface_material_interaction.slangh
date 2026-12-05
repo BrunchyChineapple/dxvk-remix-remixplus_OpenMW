@@ -28,6 +28,27 @@ uint8_t polymorphicSurfaceMaterialInteractionGetTypeHelper(PolymorphicSurfaceMat
   return polymorphicSurfaceMaterialInteraction.type;
 }
 
+bool polymorphicSurfaceMaterialHasOpenPbrPartialDiffuse(PolymorphicSurfaceMaterialInteraction material)
+{
+  return material.type == surfaceMaterialTypeTranslucent && (material.bdata1 != 0u || material.bdata2 != 0u);
+}
+
+OpaqueSurfaceMaterialInteraction openPbrPartialDirectMaterial(PolymorphicSurfaceMaterialInteraction interaction)
+{
+  const auto material = translucentSurfaceMaterialInteractionCreate(interaction);
+  OpaqueSurfaceMaterialInteraction direct = (OpaqueSurfaceMaterialInteraction)0;
+  direct.flags = uint8_t(OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING);
+  direct.shadingNormal = material.shadingNormal;
+  direct.albedo = material.diffuseColor;
+  direct.opacity = material.opaqueFraction;
+  direct.baseReflectivity = vec3(material.baseReflectivity);
+  direct.isotropicRoughness = max(square(material.perceptualRoughness), materialMinimumRoughness);
+  direct.anisotropicRoughness = direct.isotropicRoughness.xx;
+  direct.openPbrOptics = floatBitsToUint(material.diffuseRoughness);
+  direct.openPbrLayers = material.openPbrLayers;
+  return direct;
+}
+
 PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreateInternal(OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction)
 {
   // Encode the Opaque Surface Material Interaction into its polymorphic representation
@@ -73,12 +94,16 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionCreat
   polymorphicSurfaceMaterialInteraction.fdata0 = translucentSurfaceMaterialInteraction.baseReflectivity;
   polymorphicSurfaceMaterialInteraction.fdata1 = translucentSurfaceMaterialInteraction.refractiveIndex;
   polymorphicSurfaceMaterialInteraction.fdata2 = translucentSurfaceMaterialInteraction.thicknessOrMeasurementDistance;
-  polymorphicSurfaceMaterialInteraction.fdata3 = translucentSurfaceMaterialInteraction.diffuseOpacity;
+  polymorphicSurfaceMaterialInteraction.fdata3 = translucentSurfaceMaterialInteraction.opaqueFraction > 0.0f
+    ? translucentSurfaceMaterialInteraction.diffuseRoughness : translucentSurfaceMaterialInteraction.diffuseOpacity;
   polymorphicSurfaceMaterialInteraction.fdata4 = translucentSurfaceMaterialInteraction.normalDetail;
   polymorphicSurfaceMaterialInteraction.fdata5 = translucentSurfaceMaterialInteraction.perceptualRoughness;
   polymorphicSurfaceMaterialInteraction.i32data0 = packFloat2x16(vec2(
     translucentSurfaceMaterialInteraction.specularAnisotropy, translucentSurfaceMaterialInteraction.iorSpread));
   polymorphicSurfaceMaterialInteraction.i32data1 = translucentSurfaceMaterialInteraction.openPbrLayers;
+  const uint opaqueFractionBits = packFloat2x16(vec2(translucentSurfaceMaterialInteraction.opaqueFraction, 0.0f));
+  polymorphicSurfaceMaterialInteraction.bdata1 = uint8_t(opaqueFractionBits & 0xffu);
+  polymorphicSurfaceMaterialInteraction.bdata2 = uint8_t(opaqueFractionBits >> 8);
   polymorphicSurfaceMaterialInteraction.idata0 = translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex;
   polymorphicSurfaceMaterialInteraction.idata1 = translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor;
   polymorphicSurfaceMaterialInteraction.dlssControlMask = float4x32ToUnorm4x8(1.0f.rrrr);

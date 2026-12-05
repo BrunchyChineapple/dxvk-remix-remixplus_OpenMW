@@ -729,9 +729,9 @@ void integratePathVertex(
       // reflection or transmission opts in. Translucent (glass, water) lobes use a different enum and are
       // never eligible, and an opaque alpha cutout (opacity transmission) is a straight-through view.
       pathState.skyGatherEligible =
-        (materialType == surfaceMaterialTypeOpaque) &&
-        (continuationLobe == opaqueLobeTypeDiffuseReflection ||
-         continuationLobe == opaqueLobeTypeDiffuseTransmission);
+        ((materialType == surfaceMaterialTypeOpaque) &&
+          (continuationLobe == opaqueLobeTypeDiffuseReflection || continuationLobe == opaqueLobeTypeDiffuseTransmission)) ||
+        ((materialType == surfaceMaterialTypeTranslucent) && continuationLobe == translucentLobeTypeDiffuseReflection);
     }
     
     // Set the material medium index if a medium was entered or exited

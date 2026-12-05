@@ -60,9 +60,17 @@ Native OpenPBR material graphs, coat tint and a separate coat normal need furthe
 
 ### Absorbing transmission
 
-On an opaque or translucent Remix replacement shader, set float inputs:openpbr_transmission_weight = 1
-to select the transmitting dielectric. Weight 0 leaves the existing material selection in place.
-Intermediate weights currently use the existing material and emit an import warning.
+On an opaque or translucent Remix replacement shader, set `inputs:openpbr_transmission_weight` between 0
+and 1. Weight 0 leaves the existing material selection in place. Weight 1 selects the transmitting dielectric.
+Intermediate weights blend a glossy-diffuse dielectric substrate with the transmitting substrate under one
+shared specular interface. Rays that enter solid glass apply the transmission weight once and keep their
+volume absorption and scattering until they exit.
+
+For intermediate weights, `inputs:openpbr_base_color` supplies linear RGB, `inputs:openpbr_base_weight`
+scales the diffuse color, and `inputs:openpbr_base_diffuse_roughness` controls the diffuse lobe. Existing
+Remix diffuse color and texture inputs also supply the substrate. USD MaterialX nodes use the equivalent
+unprefixed inputs. Partial transmission adds diffuse reflection and primary direct lighting. The
+glossy-diffuse substrate uses the EON approximation and shares the glass normal.
 
 | USD input | Default | Meaning |
 | --- | --- | --- |
@@ -106,7 +114,8 @@ and scales substrate throughput by the amount that passes through each layer tra
 uses the default IOR and both layers share the glass shading normal. Glass layers use the indirect
 path tracer and a directional attenuation approximation.
 
-Weighted opaque-to-translucent mixtures require separate integration.
+Mixed glass currently uses a dielectric diffuse substrate. A metallic or subsurface substrate mixed
+with glass requires a separate representation.
 
 ### USD OpenPBR Surface nodes
 
