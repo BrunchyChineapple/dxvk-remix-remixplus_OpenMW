@@ -25,7 +25,7 @@ the API, see [`docs/RemixApi.md`](docs/RemixApi.md).
 | `REMIXAPI_VERSION_GET_MINOR(version)` | `(((uint64_t)(version) >> 16) & (uint64_t)0xFFFFFFFF)` |
 | `REMIXAPI_VERSION_GET_PATCH(version)` | `(((uint64_t)(version)      ) & (uint64_t)0xFFFF)` |
 | `REMIXAPI_VERSION_MAJOR` | `1` |
-| `REMIXAPI_VERSION_MINOR` | `0` |
+| `REMIXAPI_VERSION_MINOR` | `1` |
 | `REMIXAPI_VERSION_PATCH` | `0` |
 | `REMIX_WINAPI_LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR` | `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR` |
 | `REMIX_WINAPI_LOAD_LIBRARY_SEARCH_DEFAULT_DIRS` | `LOAD_LIBRARY_SEARCH_DEFAULT_DIRS` |
@@ -75,6 +75,7 @@ the API, see [`docs/RemixApi.md`](docs/RemixApi.md).
 | `remixapi_MaterialHandle` | `struct remixapi_MaterialHandle_T*` |
 | `remixapi_MeshHandle` | `struct remixapi_MeshHandle_T*` |
 | `remixapi_LightHandle` | `struct remixapi_LightHandle_T*` |
+| `remixapi_SceneLightHandle` | `struct remixapi_SceneLightHandle_T*` |
 | `remixapi_TextureHandle` | `struct remixapi_TextureHandle_T*` |
 | `remixapi_Path` | `const wchar_t*` |
 | `remixapi_InstanceCategoryFlags` | `uint32_t` |
@@ -1302,6 +1303,32 @@ Parameters:
 - `PFN_remixapi_BridgeCallback beginSceneCallback`
 - `PFN_remixapi_BridgeCallback endSceneCallback`
 - `PFN_remixapi_BridgeCallback presentCallback`
+
+### `PFN_remixapi_SceneLightAdd`
+
+Returns: `remixapi_ErrorCode`
+
+Parameters:
+
+- `const remixapi_LightInfo* info`
+- `remixapi_SceneLightHandle* out_handle`
+
+### `PFN_remixapi_SceneLightUpdate`
+
+Returns: `remixapi_ErrorCode`
+
+Parameters:
+
+- `remixapi_SceneLightHandle handle`
+- `const remixapi_LightInfo* info`
+
+### `PFN_remixapi_SceneLightRemove`
+
+Returns: `remixapi_ErrorCode`
+
+Parameters:
+
+- `remixapi_SceneLightHandle handle`
 
 ### `PFN_remixapi_AutoInstancePersistentLights`
 

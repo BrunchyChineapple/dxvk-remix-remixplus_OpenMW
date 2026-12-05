@@ -446,6 +446,18 @@ remixapi_ErrorCode DrawLightInstance(remixapi_LightHandle lightHandle);
 Re-emits the light for the current frame. Call once per frame per
 visible light — or use `AutoInstancePersistentLights` to do it in bulk.
 
+### Retained analytical lights (named exports)
+
+Resolve all three exports with `GetProcAddress` on the loaded Remix DLL.
+`remixapi_SceneLightAdd` creates an enabled light with a device-local handle.
+`remixapi_SceneLightUpdate` changes its description in place.
+`remixapi_SceneLightRemove` ends the light's lifetime.
+Release lights when their cell unloads and recreate them after device registration.
+
+The add call uses a nonzero `LightInfo.hash` as the Toolkit replacement key.
+A zero hash selects the light's computed key. Updates preserve the original key.
+Keep dome lights on the existing light API.
+
 ### `UpdateLightDefinition`
 
 ```c
