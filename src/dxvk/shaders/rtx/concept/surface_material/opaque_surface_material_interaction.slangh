@@ -55,21 +55,36 @@ float opaqueSurfaceMaterialInteractionGetFresnelGrazing(OpaqueSurfaceMaterialInt
 }
 // NV-DXVK end
 
+bool usesOpenPbrOpaqueBase(OpaqueSurfaceMaterialInteraction material)
+{
+  return cb.opaqueMaterialArgs.enableOpenPbrOpaqueBase
+    && (material.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_SPECIAL_SHADING) == 0
+    && material.thinFilmThickness == 0.0f
+    && !isThinOpaqueSubsurfaceMaterial(material)
+    && !isSubsurfaceDiffusionProfileMaterial(material);
+}
+
 float3 evalOpaqueDiffuse(OpaqueSurfaceMaterialInteraction material, float lightDotView,
                         float nDotL, float nDotV, float nDotH)
 {
-  if (cb.opaqueMaterialArgs.enableOpenPbrOpaqueBase
-      && (material.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_SPECIAL_SHADING) == 0
-      && material.thinFilmThickness == 0.0f
-      && !isThinOpaqueSubsurfaceMaterial(material)
-      && !isSubsurfaceDiffusionProfileMaterial(material)) {
-    // The resolved diffuse albedo already accounts for metalness and coverage.
-    const float diffuseRoughness = sqrt(saturate(material.isotropicRoughness));
-    // Model the glossy layer's transmission with a directional GGX albedo fit.
-    const float3 glossAlbedo = evalSpecularAlbedoGGXSchlick(
-      material.baseReflectivity, material.isotropicRoughness, nDotV);
-    return (1.0f - saturate(glossAlbedo)) *
-      evalOpenPbrDiffuse(material.albedo, diffuseRoughness, lightDotView, nDotL, nDotV);
+  if (usesOpenPbrOpaqueBase(material)) {
+    const float overrideRoughness = cb.opaqueMaterialArgs.openPbrDiffuseRoughness;
+    const float diffuseRoughness = overrideRoughness >= 0.0f
+      ? overrideRoughness : sqrt(saturate(material.isotropicRoughness));
+    float3 transmission;
+    if (cb.opaqueMaterialArgs.enableOpenPbrLayeredDiffuse) {
+      // Evaluate layer transmission on the covered portion of the material. The diffuse
+      // albedo already incorporates coverage, so the BSDF receives it exactly once.
+      const vec3 reflectivity = saturate(material.baseReflectivity / max(material.opacity, materialEpsilon));
+      const vec3 outgoingAlbedo = evalSpecularAlbedoGGXSchlick(reflectivity, material.isotropicRoughness, nDotV);
+      const vec3 incomingAlbedo = evalSpecularAlbedoGGXSchlick(reflectivity, material.isotropicRoughness, nDotL);
+      transmission = (1.0f - saturate(outgoingAlbedo)) * (1.0f - saturate(incomingAlbedo));
+    } else {
+      const vec3 glossAlbedo = evalSpecularAlbedoGGXSchlick(
+        material.baseReflectivity, material.isotropicRoughness, nDotV);
+      transmission = 1.0f - saturate(glossAlbedo);
+    }
+    return transmission * evalOpenPbrDiffuse(material.albedo, diffuseRoughness, lightDotView, nDotL, nDotV);
   }
   return evalHammonDiffuse(material.albedo, material.isotropicRoughness, lightDotView, nDotL, nDotV, nDotH);
 }
@@ -1137,11 +1152,6 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
   // Note: Opacity factored into albedo and base reflectivity to ensure NEE and indirect lighting off of objects with opacity properly
   // account for how much light is being transmitted due to the opacity (similar to how Fresnel on glass works).
   opaqueSurfaceMaterialInteraction.albedo = surface.isMatte ? vec3(0) : albedoToAdjustedAlbedo(albedo, metallic, opacity);
-  // NV-DXVK start: Material-scoped Fresnel controls.
-  opaqueSurfaceMaterialInteraction.baseReflectivity = surface.isMatte ? vec3(0) :
-    calcBaseReflectivity(albedo, metallic, opacity, opaqueSurfaceMaterialInteractionGetSpecularLevel(opaqueSurfaceMaterialInteraction));
-  // NV-DXVK end
-   
   // Note: Roughness loaded from texture is a perceptual roughness value (for optimal encoding), so this works as intended.
   calcRoughness(roughness, opaqueSurfaceMaterial.anisotropy,
     opaqueSurfaceMaterialInteraction.isotropicRoughness,
@@ -1185,6 +1195,18 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
   opaqueSurfaceMaterialInteraction.subsurfaceMaterialInteraction =
     subSurfaceMaterialReadHelper(opaqueSurfaceMaterial.subsurfaceMaterialIndex, surfaceInteraction, opaqueSurfaceMaterial.samplerIndex);
   opaqueSurfaceMaterialInteraction.dlssControlMask = opaqueSurfaceMaterial.dlssControlMask;
+
+  // Apply the IOR before packing reflectivity so the sampled BSDF, direct and
+  // indirect lighting, and the denoiser all see the same resolved value.
+  float specularLevel = opaqueSurfaceMaterialInteractionGetSpecularLevel(opaqueSurfaceMaterialInteraction);
+  const float ior = cb.opaqueMaterialArgs.openPbrSpecularIor;
+  if (!surface.isMatte && ior != 1.5f && usesOpenPbrOpaqueBase(opaqueSurfaceMaterialInteraction)
+      && (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_USE_LEGACY_DEFAULTS) == 0) {
+    const float dielectricF0 = square((ior - 1.0f) / (ior + 1.0f));
+    specularLevel = dielectricF0 / materialBaseReflectivityDielectric.x;
+  }
+  opaqueSurfaceMaterialInteraction.baseReflectivity = surface.isMatte ? vec3(0) :
+    calcBaseReflectivity(albedo, metallic, opacity, specularLevel);
 
   // For an eye, load a secondary texture (iris) and blend on top of primary texture (whites)
   if (cb.eyeArgs.enableEyes && surface.isEye)

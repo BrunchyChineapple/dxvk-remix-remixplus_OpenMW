@@ -882,6 +882,11 @@ namespace dxvk {
           ImGui::Indent();
 
           RemixGui::Checkbox("OpenPBR Opaque Base (Experimental)", &OpaqueMaterialOptions::enableOpenPbrOpaqueBaseObject());
+          if (OpaqueMaterialOptions::enableOpenPbrOpaqueBase()) {
+            RemixGui::Checkbox("OpenPBR Layered Diffuse", &OpaqueMaterialOptions::enableOpenPbrLayeredDiffuseObject());
+            RemixGui::SliderFloat("OpenPBR Diffuse Roughness", &OpaqueMaterialOptions::openPbrDiffuseRoughnessObject(), -1.0f, 1.0f, "%.2f", sliderFlags);
+            RemixGui::SliderFloat("OpenPBR Dielectric IOR", &OpaqueMaterialOptions::openPbrSpecularIorObject(), 1.0f, 3.0f, "%.2f", sliderFlags);
+          }
           RemixGui::SliderFloat("Albedo Scale", &OpaqueMaterialOptions::albedoScaleObject(), 0.0f, 1.f, "%.3f", sliderFlags);
           RemixGui::SliderFloat("Albedo Bias", &OpaqueMaterialOptions::albedoBiasObject(), -1.0f, 1.f, "%.3f", sliderFlags);
           RemixGui::SliderFloat("Metallic Scale", &OpaqueMaterialOptions::metallicScaleObject(), 0.0f, 1.f, "%.3f", sliderFlags);

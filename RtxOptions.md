@@ -914,6 +914,7 @@ This file is generated from the source by `scripts/gen_rtx_options_md.py`. Run `
 |rtx.opaqueDiffuseTransmissionLobeSamplingProbabilityZeroThreshold|float|0.01|||The share of the summed opaque lobe weights at or below which the thin opaque diffuse transmission lobe is never sampled\.|
 |rtx.opaqueMaterial.albedoBias|float|0|||A bias factor to add to all albedo values in the opaque material\. Should only be used for debugging or development\.|
 |rtx.opaqueMaterial.albedoScale|float|1|||A scale factor to apply to all albedo values in the opaque material\. Should only be used for debugging or development\.|
+|rtx.opaqueMaterial.enableOpenPbrLayeredDiffuse|bool|False|||Apply glossy\-layer transmission on both sides of the OpenPBR diffuse response\. Requires the OpenPBR opaque base\.|
 |rtx.opaqueMaterial.enableOpenPbrOpaqueBase|bool|False|||Use the experimental OpenPBR glossy\-diffuse base for opaque materials\. Existing roughness maps also drive diffuse roughness\.|
 |rtx.opaqueMaterial.enableThinFilmOverride|bool|False|||A flag to force the thin\-film layer on the opaque material to be enabled\. Should only be used for debugging or development\.|
 |rtx.opaqueMaterial.ignoreAlphaChannelOverride|bool|False|||A flag to ignore the alpha channel of the colormap on the opaque material\. Should only be used for debugging or development\.|
@@ -924,6 +925,8 @@ This file is generated from the source by `scripts/gen_rtx_options_md.py`. Run `
 |rtx.opaqueMaterial.metallicBias|float|0|||A bias factor to add to all metallic values in the opaque material\. Should only be used for debugging or development\.|
 |rtx.opaqueMaterial.metallicScale|float|1|||A scale factor to apply to all metallic values in the opaque material\. Should only be used for debugging or development\.|
 |rtx.opaqueMaterial.normalIntensity|float|1|||An arbitrary strength scale factor to apply when decoding normals in the opaque material\. Should only be used for debugging or development\.|
+|rtx.opaqueMaterial.openPbrDiffuseRoughness|float|-1|||OpenPBR opaque base diffuse roughness, from 0 to 1\. A negative value inherits perceptual specular roughness\.|
+|rtx.opaqueMaterial.openPbrSpecularIor|float|1.5|||Dielectric index of refraction for ordinary OpenPBR opaque materials\. Range 1 to 3\. Metals keep their authored reflectivity\.|
 |rtx.opaqueMaterial.roughnessBias|float|0|||A bias factor to add to all roughness values in the opaque material\. Should only be used for debugging or development\.|
 |rtx.opaqueMaterial.roughnessScale|float|1|||A scale factor to apply to all roughness values in the opaque material\. Should only be used for debugging or development\.|
 |rtx.opaqueMaterial.thinFilmThicknessOverride|float|0|||The thin\-film layer's thickness in nanometers for the opaque material when the thin\-film override is enabled\.<br>Should be any value larger than 0, typically within the wavelength of light, but must be less than or equal to OPAQUE\_SURFACE\_MATERIAL\_THIN\_FILM\_MAX\_THICKNESS \(\(1500\.0f\) nm\)\.<br>Should only be used for debugging or development\.|

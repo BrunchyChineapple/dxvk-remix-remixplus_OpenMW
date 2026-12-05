@@ -47,9 +47,9 @@ struct OpaqueMaterialArgs {
   float legacyFresnelGrazing = 1.f;
   // NV-DXVK end
   uint enableOpenPbrOpaqueBase = 0;
-  uint openPbrPadding0 = 0;
-  uint openPbrPadding1 = 0;
-  uint openPbrPadding2 = 0;
+  uint enableOpenPbrLayeredDiffuse = 0;
+  float openPbrDiffuseRoughness = -1.f;
+  float openPbrSpecularIor = 1.5f;
 };
 
 struct TranslucentMaterialArgs {
@@ -86,6 +86,12 @@ struct OpaqueMaterialOptions {
 
   // Modifiers
 
+  RTX_OPTION("rtx.opaqueMaterial", bool, enableOpenPbrLayeredDiffuse, false,
+             "Apply glossy-layer transmission on both sides of the OpenPBR diffuse response. Requires the OpenPBR opaque base.");
+  RTX_OPTION("rtx.opaqueMaterial", float, openPbrDiffuseRoughness, -1.0f,
+             "OpenPBR opaque base diffuse roughness, from 0 to 1. A negative value inherits perceptual specular roughness.");
+  RTX_OPTION("rtx.opaqueMaterial", float, openPbrSpecularIor, 1.5f,
+             "Dielectric index of refraction for ordinary OpenPBR opaque materials. Range 1 to 3. Metals keep their authored reflectivity.");
   RTX_OPTION("rtx.opaqueMaterial", float, albedoScale, 1.0f, "A scale factor to apply to all albedo values in the opaque material. Should only be used for debugging or development.");
   RTX_OPTION("rtx.opaqueMaterial", float, albedoBias, 0.0f, "A bias factor to add to all albedo values in the opaque material. Should only be used for debugging or development.");
   RTX_OPTION("rtx.opaqueMaterial", float, roughnessScale, 1.0f, "A scale factor to apply to all roughness values in the opaque material. Should only be used for debugging or development.");
@@ -120,6 +126,9 @@ struct OpaqueMaterialOptions {
 public:
   static void fillShaderParams(OpaqueMaterialArgs& args) {
     args.enableOpenPbrOpaqueBase = enableOpenPbrOpaqueBase();
+    args.enableOpenPbrLayeredDiffuse = enableOpenPbrLayeredDiffuse();
+    args.openPbrDiffuseRoughness = std::clamp(openPbrDiffuseRoughness(), -1.0f, 1.0f);
+    args.openPbrSpecularIor = std::clamp(openPbrSpecularIor(), 1.0f, 3.0f);
     args.albedoScale = albedoScale();
     args.albedoBias = albedoBias();
     args.roughnessScale = roughnessScale();

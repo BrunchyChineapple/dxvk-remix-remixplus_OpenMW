@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR opaque diffuse layering and material controls
+
+The experimental opaque base can apply incoming and outgoing glossy-layer transmission and expose independent diffuse roughness and dielectric IOR controls.
+- Options. `rtx.opaqueMaterial.enableOpenPbrLayeredDiffuse` defaults to false, `rtx.opaqueMaterial.openPbrDiffuseRoughness` defaults to -1 (inherit), and `rtx.opaqueMaterial.openPbrSpecularIor` defaults to 1.5. All are preset-independent.
+- [OpenPBR opaque base documentation](../documentation/OpenPbrOpaqueBase.md)
+
 ### Experimental OpenPBR opaque base
 
 Opaque diffuse shading can use OpenPBR's energy-preserving rough diffuse lobe below the existing GGX reflection. The comparison uses existing texture maps and preserves the legacy path by default.
