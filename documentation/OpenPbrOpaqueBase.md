@@ -19,8 +19,7 @@ also provide the following options while the base mode is on.
 
 Both directional transmission terms use Remix's fitted GGX albedo. The model conservatively omits internal bounces
 between the interface and the diffuse substrate. The options are profile-wide. Water, eyes, hair cards, thin films and
-subsurface materials retain their specialized shading. Native OpenPBR material import, transmission, coat and fuzz
-require further integration.
+subsurface materials retain their specialized shading.
 
 The EON evaluation is adapted from [the MIT-licensed reference](https://github.com/jamportz/EON-diffuse/tree/3745d9b895316b585451a4ba541a7f3015cdf6bd).
 
