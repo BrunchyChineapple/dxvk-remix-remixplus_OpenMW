@@ -46,6 +46,10 @@ StructuredBuffer<uint> threadBatch;
 layout(binding = POINT_INSTANCER_CULLING_BINDING_INSTANCE_BUFFER)
 RWByteAddressBuffer instanceBuffer;
 
+// Input: unmodified CPU surface records, one per batch that writes surfaces.
+layout(binding = POINT_INSTANCER_CULLING_BINDING_SURFACE_TEMPLATES)
+StructuredBuffer<Surface> surfaceTemplates;
+
 // Output: direct write into the surface data buffer (per-instance surface copies)
 layout(binding = POINT_INSTANCER_CULLING_BINDING_SURFACE_BUFFER)
 RWStructuredBuffer<Surface> surfaceBuffer;

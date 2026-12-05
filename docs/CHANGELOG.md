@@ -30,6 +30,9 @@ Entry format:
 
 ## 2026-12-05
 
+### Resident point-instancer transforms
+USD point-instancer transform arrays can be reused when batches move in the packed GPU buffer. Point instances use current motion history and a read-only surface template. Distance culling retains refit-compatible instance masks.
+
 ### Per-material OpenPBR specular controls
 Opaque replacements can author dielectric IOR, specular weight and EON diffuse roughness. Authored values follow the material through primary and indirect lighting.
 - Docs: [OpenPBR base materials](../documentation/OpenPbrOpaqueBase.md).

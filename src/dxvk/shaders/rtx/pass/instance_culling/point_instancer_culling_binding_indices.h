@@ -51,6 +51,10 @@ struct PointInstancerCullingBatch {
   uint firstTransform;        // Index of this batch's instance 0 in the transform buffer
   uint writeSurfaceData;      // 0 for the SSS twin of a batch: the primary writes the shared surface/material slots
   uint cullable;              // 0: never distance-culled (host instancing with rtx.pointInstancer.cullHostInstancers off)
+  uint surfaceTemplateIndex;  // Index in the read-only surface template table
+  uint pad0;
+  uint pad1;
+  uint pad2;
 };
 
 #define POINT_INSTANCER_CULLING_BINDING_CONSTANTS         50
@@ -60,6 +64,7 @@ struct PointInstancerCullingBatch {
 #define POINT_INSTANCER_CULLING_BINDING_MATERIAL_BUFFER   54
 #define POINT_INSTANCER_CULLING_BINDING_BATCHES           55
 #define POINT_INSTANCER_CULLING_BINDING_THREAD_BATCH      56
+#define POINT_INSTANCER_CULLING_BINDING_SURFACE_TEMPLATES 57
 
 #define POINT_INSTANCER_CULLING_MIN_BINDING  POINT_INSTANCER_CULLING_BINDING_CONSTANTS
 

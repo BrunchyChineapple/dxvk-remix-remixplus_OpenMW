@@ -117,3 +117,9 @@ What that means for releases:
 ### OpenPBR rough diffuse
 
 - The EON implementation by Jamie Portsmouth, Peter Kutz and Stephen Hill is used under the MIT license. The notice is in `ThirdPartyLicenses.txt`.
+
+### NVIDIA RTX Remix point instancing
+
+- The resident transform and synchronization work adapts NVIDIA commits cc63600, 34d1475
+  and the transform gathering from 0a997bf. The affected runtime and shader files retain
+  the NVIDIA copyright and MIT notice in LICENSE-MIT.

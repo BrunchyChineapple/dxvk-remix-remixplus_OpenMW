@@ -22,6 +22,7 @@
 #pragma once
 
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "../dxvk_format.h"
@@ -63,7 +64,7 @@ namespace dxvk {
     * Consumed by dispatchCulling() to drive the GPU compute.
     */
   struct PointInstancerBatch {
-    std::shared_ptr<const std::vector<Matrix4>> transforms; // Source instanceToObject transforms (CPU data, uploaded per batch)
+    std::shared_ptr<const std::vector<Matrix4>> transforms; // Immutable source instance-to-object transforms
     Matrix4 objectToWorld;                         // Object-to-world for this instancer
     Matrix4 prevObjectToWorld;                     // Previous-frame object-to-world (for motion vectors in surface data)
     uint32_t instanceCount;                        // Number of input transforms
@@ -97,6 +98,7 @@ namespace dxvk {
                          const Rc<DxvkBuffer>& instanceBuffer,
                          const Rc<DxvkBuffer>& surfaceBuffer,
                          const Rc<DxvkBuffer>& surfaceMaterialBuffer,
+                         const std::vector<unsigned char>& surfaceRecords,
                          const std::vector<PointInstancerBatch>& batches,
                          const Vector3& cameraPosition);
 
@@ -104,6 +106,8 @@ namespace dxvk {
       * Displays ImGui settings for the point instancer culling system.
       */
     static void showImguiSettings();
+  void clear();
+  void garbageCollect();
 
     // -- Accessors for culling parameters (used by AccelManager) --
 
@@ -153,8 +157,7 @@ namespace dxvk {
       "table, instead of one dispatch per batch. The output is the same.");
 
     RTX_OPTION("rtx.pointInstancer", bool, skipUnchangedUploads, true,
-      "Skips uploading the PointInstancer transform buffer and batch table again when they match the previous frame's. "
-      "The output is the same.");
+      "Keeps unchanged PointInstancer transforms in GPU buffers and reuses the batch table when it stays the same.");
 
     // -- GPU resources ------------------------------------------------------
 
@@ -162,12 +165,24 @@ namespace dxvk {
     Rc<DxvkBuffer> m_transformsGpu; // All batches' input transforms, concatenated
     Rc<DxvkBuffer> m_batchesGpu;    // PointInstancerCullingBatch table
     Rc<DxvkBuffer> m_threadBatchGpu;// Global thread index -> batch index
+    Rc<DxvkBuffer> m_surfaceTemplatesGpu;
 
-    // -- Upload cache (rtx.pointInstancer.skipUnchangedUploads) ---------------
+    struct ResidentTransforms {
+      std::weak_ptr<const std::vector<Matrix4>> source;
+      Rc<DxvkBuffer> buffer;
+      uint32_t lastUsedFrame = 0;
+    };
 
-    // Contents uploaded last. Compared by value: the host hands the runtime a new
-    // transform array (new shared_ptr) per draw per frame even when nothing moved.
-    std::vector<Matrix4> m_uploadedTransforms;
+    struct PackedTransformRange {
+      std::weak_ptr<const std::vector<Matrix4>> source;
+      // The API may submit a fresh array with the same contents on each draw.
+      std::shared_ptr<const std::vector<Matrix4>> hostSource;
+      uint32_t first = 0;
+      uint32_t count = 0;
+    };
+
+    std::unordered_map<const std::vector<Matrix4>*, ResidentTransforms> m_residentTransforms;
+    std::vector<PackedTransformRange> m_packedRanges;
     std::vector<PointInstancerCullingBatch> m_uploadedBatches;
     uint32_t m_uploadedThreadCount = 0;
 
@@ -176,5 +191,6 @@ namespace dxvk {
     std::vector<uint32_t> m_transformFirstScratch;
     std::vector<Matrix4> m_transformScratch;
     std::vector<uint32_t> m_threadBatchScratch;
+    std::vector<unsigned char> m_surfaceTemplateScratch;
   };
 }

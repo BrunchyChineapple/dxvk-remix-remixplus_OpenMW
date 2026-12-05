@@ -96,7 +96,7 @@ void main(uint3 threadId : SV_DispatchThreadID) {
   // The SSS twin of a batch shares the primary's surface slots; the primary
   // writes them (same values), so the twin only writes its TLAS entries.
   if (batch.writeSurfaceData != 0) {
-    Surface surface = surfaceBuffer[batch.baseSurfaceIndex];
+    Surface surface = surfaceTemplates[batch.surfaceTemplateIndex];
 
     float4x4 prevFull = mul(batch.prevObjectToWorld, instanceToObject);
     float3x3 normalMat = transpose(inverse((float3x3)fullTransform));
@@ -110,7 +110,9 @@ void main(uint3 threadId : SV_DispatchThreadID) {
     // === Per-instance material data: copy template ===
     // Material data is identical for all instances of a PointInstancer;
     // this is a plain struct copy from the template slot.
-    materialBuffer[batch.baseSurfaceIndex + instanceIdx] = materialBuffer[batch.baseSurfaceIndex];
+    if (instanceIdx != 0) {
+      materialBuffer[batch.baseSurfaceIndex + instanceIdx] = materialBuffer[batch.baseSurfaceIndex];
+    }
   }
 
   // === Write VkAccelerationStructureInstanceKHR unconditionally ===
