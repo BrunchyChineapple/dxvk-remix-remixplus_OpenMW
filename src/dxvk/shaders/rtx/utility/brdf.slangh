@@ -609,6 +609,41 @@ float evalTransmissionPPolarizedFresnelAmplitude(
 }
 
 
+// Airy reflectance for a lossless film. The signed interface amplitudes encode phase inversion.
+float evalOpenPbrAiryReflectance(float firstAmplitude, float secondAmplitude, float phaseCosine)
+{
+  const float product = firstAmplitude * secondAmplitude;
+  const float interference = 2.0f * product * phaseCosine;
+  return saturate((square(firstAmplitude) + square(secondAmplitude) + interference) /
+    max(1.0f + square(product) + interference, 1e-7f));
+}
+
+vec3 evalOpenPbrThinFilmFresnel(float filmIor, vec3 baseReflectivity, float thickness, float cosine)
+{
+  if (cosine <= 0.0f) {
+    return vec3(1.0f);
+  }
+
+  const float incidence = clamp(cosine, 0.001f, 1.0f);
+  const float sinSquared = 1.0f - incidence * incidence;
+  const float filmCosine = sqrt(max(1.0f - sinSquared / square(filmIor), 0.0f));
+  const float firstS = evalReflectionSPolarizedFresnelAmplitude(1.0f, filmIor, incidence, filmCosine);
+  const float firstP = evalReflectionPPolarizedFresnelAmplitude(1.0f, filmIor, incidence, filmCosine);
+  vec3 reflectance;
+  [unroll]
+  for (uint channel = 0; channel < 3; ++channel) {
+    // Approximate the substrate with a lossless IOR that matches the channel's authored F0.
+    const float substrateIor = baseReflectivityToIoR(1.0f, clamp(baseReflectivity[channel], 0.0f, 0.99f));
+    const float substrateCosine = sqrt(max(1.0f - sinSquared / square(substrateIor), 0.0f));
+    const float secondS = evalReflectionSPolarizedFresnelAmplitude(filmIor, substrateIor, filmCosine, substrateCosine);
+    const float secondP = evalReflectionPPolarizedFresnelAmplitude(filmIor, substrateIor, filmCosine, substrateCosine);
+    const float phase = (4.0f * pi * filmIor * thickness * filmCosine) / sRGBPrimaryWavelengths[channel];
+    reflectance[channel] = 0.5f * (evalOpenPbrAiryReflectance(firstS, secondS, cos(phase)) +
+      evalOpenPbrAiryReflectance(firstP, secondP, cos(phase)));
+  }
+  return reflectance;
+}
+
 // Calculates the Fresnel through an infinite series of interactions on a thin film layer with a thickness specified in nanometers,
 // taking into account wave interference to simulate iridescence. Currently only designed to support a single-channel refractive index, making this
 // mostly intended for dielectrics for the time being (but can be used on metals reasonably as well at a cost of accuracy due to not having per-component

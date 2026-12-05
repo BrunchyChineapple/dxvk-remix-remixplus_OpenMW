@@ -30,7 +30,7 @@ The OpenPBR roughness mapping uses the existing Remix shading frame.
 Author float `inputs:openpbr_thin_film_weight` from 0 to 1 to mix coated and uncoated Fresnel.
 Float `inputs:openpbr_thin_film_thickness` is in micrometers and defaults to 0.5. The existing Fresnel
 kernel supports thicknesses up to 1.5 micrometers. Float `inputs:openpbr_thin_film_ior` defaults to 1.4
-and supports 1 to 3. The kernel estimates substrate IOR from reflectivity.
+and supports 1 to 3. An Airy interference calculation estimates substrate IOR from each RGB channel’s reflectivity.
 
 Author float `inputs:openpbr_subsurface_weight` from 0 to 1 to blend diffuse and diffusion-profile direct lighting.
 Use color3f `inputs:openpbr_subsurface_color`, float `inputs:openpbr_subsurface_radius` in centimeters,

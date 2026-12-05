@@ -100,15 +100,16 @@ uvec2 loadOpenPbrParametersFromSurface(uint surfaceIndex)
 
 vec3 evalOpaqueFilmFresnel(OpaqueSurfaceMaterialInteraction material, vec3 uncoatedFresnel, float cosine)
 {
-  const float ior = baseReflectivityToIoR(
-    materialIoRVacuum, calcBt709Luminance(material.baseReflectivity));
   const float thickness = material.thinFilmThickness * OPAQUE_SURFACE_MATERIAL_THIN_FILM_MAX_THICKNESS;
   const float weight = openPbrFilmWeight(material);
-  const float filmIor = weight > 0.0f
-    ? 1.0f + 2.0f * float((material.openPbrOptics >> 8) & 0xffu) / 255.0f
-    : materialIoRThinFilmLayer;
-  const vec3 film = evalThinFilmFresnel(materialIoRVacuum, filmIor, ior, thickness, cosine);
-  return weight > 0.0f ? mix(uncoatedFresnel, film, weight) : film;
+  if (weight > 0.0f) {
+    const float filmIor = 1.0f + 2.0f * float((material.openPbrOptics >> 8) & 0xffu) / 255.0f;
+    const vec3 film = evalOpenPbrThinFilmFresnel(filmIor, material.baseReflectivity, thickness, cosine);
+    return mix(uncoatedFresnel, film, weight);
+  }
+  const float ior = baseReflectivityToIoR(
+    materialIoRVacuum, calcBt709Luminance(material.baseReflectivity));
+  return evalThinFilmFresnel(materialIoRVacuum, materialIoRThinFilmLayer, ior, thickness, cosine);
 }
 
 float3 evalOpaqueDiffuse(OpaqueSurfaceMaterialInteraction material, float lightDotView,
