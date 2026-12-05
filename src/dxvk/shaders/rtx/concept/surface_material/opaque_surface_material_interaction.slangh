@@ -523,6 +523,19 @@ float opaqueSurfaceMaterialInteractionCalcHeightThroughput(
 }
 #endif // OPAQUE_MATERIAL_USE_POM
 
+SubsurfaceMaterialInteraction packSubsurfaceInteraction(
+  SubsurfaceMaterial material, vec3 transmittanceColor, vec3 scatteringAlbedo, float measurementDistance)
+{
+  SubsurfaceMaterialInteraction interaction;
+  interaction.measurementDistance = float16_t(measurementDistance);
+  interaction.packedTransmittanceColor = colorToR11G11B10(transmittanceColor);
+  interaction.packedSingleScatteringAlbedo = colorToR11G11B10(scatteringAlbedo);
+  interaction.volumetricAnisotropy = f16ToSnorm8(material.volumetricAnisotropy);
+  interaction.maxSampleRadius = material.maxSampleRadius != 0.0f
+    ? f16ToUnorm8(max(material.maxSampleRadius, materialSssEpsilon)) : 0;
+  return interaction;
+}
+
 SubsurfaceMaterialInteraction subsurfaceMaterialInteractionCreate(
   SubsurfaceMaterial subsurfaceMaterial,
   SurfaceInteraction surfaceInteraction,
@@ -538,16 +551,8 @@ SubsurfaceMaterialInteraction subsurfaceMaterialInteractionCreate(
   bool transmittanceColorLoaded = surfaceMaterialInteractionTextureReadHelper(subsurfaceMaterial.subsurfaceTransmittanceTextureIndex, samplerIndex, surfaceInteraction, transmittanceColor);
   bool singleScatteringAlbedoLoaded = surfaceMaterialInteractionTextureReadHelper(subsurfaceMaterial.subsurfaceSingleScatteringAlbedoTextureIndex, samplerIndex, surfaceInteraction, subsurfaceSingleScatteringAlbedo);
 
-  SubsurfaceMaterialInteraction subsurfaceMaterialInteraction;
-
-  if (measurementDistanceLoaded)
-  {
-    subsurfaceMaterialInteraction.measurementDistance = subsurfaceMeasurementDistance.r;
-  }
-  else
-  {
-    subsurfaceMaterialInteraction.measurementDistance = subsurfaceMaterial.measurementDistance;
-  }
+  const float measurementDistance = measurementDistanceLoaded
+    ? subsurfaceMeasurementDistance.r : float(subsurfaceMaterial.measurementDistance);
 
   // volumetricAttenuationCoefficient must be read behind measurementDistance, because if using sss textures, the volumetricAttenuationCoefficient need to be calculated base on measurementDistance
   if (transmittanceColorLoaded)
@@ -579,22 +584,9 @@ SubsurfaceMaterialInteraction subsurfaceMaterialInteractionCreate(
       transmittanceColor.rgb = subsurfaceMaterial.volumetricAttenuationCoefficient;
     }
   }
-  subsurfaceMaterialInteraction.packedTransmittanceColor = colorToR11G11B10(transmittanceColor.rgb);
-
-  if (singleScatteringAlbedoLoaded)
-  {
-    subsurfaceMaterialInteraction.packedSingleScatteringAlbedo = colorToR11G11B10(subsurfaceSingleScatteringAlbedo.rgb);
-  }
-  else
-  {
-    subsurfaceMaterialInteraction.packedSingleScatteringAlbedo = colorToR11G11B10(subsurfaceMaterial.singleScatteringAlbedo);
-  }
-
-  subsurfaceMaterialInteraction.volumetricAnisotropy = f16ToSnorm8(subsurfaceMaterial.volumetricAnisotropy);
-
-  subsurfaceMaterialInteraction.maxSampleRadius = subsurfaceMaterial.maxSampleRadius != 0.0f ? f16ToUnorm8(max(subsurfaceMaterial.maxSampleRadius, materialSssEpsilon)) : 0;
-
-  return subsurfaceMaterialInteraction;
+  const vec3 scatteringAlbedo = singleScatteringAlbedoLoaded
+    ? subsurfaceSingleScatteringAlbedo.rgb : vec3(subsurfaceMaterial.singleScatteringAlbedo);
+  return packSubsurfaceInteraction(subsurfaceMaterial, transmittanceColor.rgb, scatteringAlbedo, measurementDistance);
 }
 
 void storeColorOverlayedWithTextureResolutionCheckersInDebugView(vec3 colorValue, uint textureIndex, SurfaceInteraction surfaceInteraction)

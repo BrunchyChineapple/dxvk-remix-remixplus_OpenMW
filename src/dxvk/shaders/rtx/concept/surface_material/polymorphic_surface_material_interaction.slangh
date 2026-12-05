@@ -60,7 +60,8 @@ OpaqueSurfaceMaterialInteraction openPbrPartialDirectMaterial(PolymorphicSurface
     const SubsurfaceMaterial profile = subsurfaceMaterialCreate(surfaceMaterialExtensions[profileIndex]);
     profileCoverage = direct.opacity * openPbrSubsurfaceWeight(loadOpenPbrOptics(profileIndex));
     if (f32ToUnorm8(profileCoverage) != 0u) {
-      direct.subsurfaceMaterialInteraction = subsurfaceMaterialInteractionCreate(profile, (SurfaceInteraction)0, BINDING_INDEX_INVALID);
+      direct.subsurfaceMaterialInteraction = packSubsurfaceInteraction(profile,
+        profile.volumetricAttenuationCoefficient, profile.singleScatteringAlbedo, profile.measurementDistance);
     }
   }
   direct.openPbrOptics = packUnorm4x8(vec4(material.diffuseRoughness, material.metalness, profileCoverage, 0.0f));
