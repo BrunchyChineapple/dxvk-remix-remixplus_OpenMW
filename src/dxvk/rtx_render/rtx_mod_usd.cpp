@@ -774,7 +774,7 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
         return std::isfinite(value) ? value : fallback;
       };
       auto getOpenPbrTexture = [&](const pxr::UsdPrim& prim, const pxr::TfToken& name) {
-        return name == TranslucentMaterialData::getTransmittanceTextureToken() ? TextureRef{} : getTextureFunctor(prim, name);
+        return name == TranslucentMaterialData::getTransmittanceTextureToken() ? Rc<ManagedTexture>{} : getTextureFunctor(prim, name);
       };
       auto material = TranslucentMaterialData::deserialize(getOpenPbrTexture, shader);
       material.setRefractiveIndex(finiteOr(ior, 1.5f));
