@@ -40,6 +40,7 @@
 #ifndef REMIXAPI_LIGHTHANDLE_DEFINED
 #define REMIXAPI_LIGHTHANDLE_DEFINED
 using remixapi_LightHandle = struct remixapi_LightHandle_T*;
+using remixapi_SceneLightHandle = struct remixapi_SceneLightHandle_T*;
 #endif
 
 struct RaytraceArgs;
