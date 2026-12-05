@@ -18,10 +18,25 @@ also provide the following options while the base mode is on.
 | `openPbrSpecularIor` | `1.5` | Set the dielectric F0 of ordinary replacement materials from an IOR between 1 and 3. Fully metallic texels retain their authored reflectivity. |
 
 Both directional transmission terms use Remix's fitted GGX albedo. The model conservatively omits internal bounces
-between the interface and the diffuse substrate. The options are profile-wide. Water, eyes, hair cards, thin films and
-subsurface materials retain their specialized shading.
+between the interface and the diffuse substrate. The options are profile-wide. Water, eyes, hair cards and legacy thin-film and subsurface materials retain their specialized shading.
 
 The EON evaluation is adapted from [the MIT-licensed reference](https://github.com/jamportz/EON-diffuse/tree/3745d9b895316b585451a4ba541a7f3015cdf6bd).
+
+### Opaque anisotropy, thin film and subsurface
+
+Author float `inputs:openpbr_specular_roughness_anisotropy` from 0 to 1 to stretch the opaque GGX distribution.
+The OpenPBR roughness mapping uses the existing Remix shading frame.
+
+Author float `inputs:openpbr_thin_film_weight` from 0 to 1 to mix coated and uncoated Fresnel.
+Float `inputs:openpbr_thin_film_thickness` is in micrometers and defaults to 0.5. The existing Fresnel
+kernel supports thicknesses up to 1.5 micrometers. Float `inputs:openpbr_thin_film_ior` defaults to 1.4
+and supports 1 to 3. The kernel estimates substrate IOR from reflectivity.
+
+Author float `inputs:openpbr_subsurface_weight` from 0 to 1 to blend diffuse and diffusion-profile direct lighting.
+Use color3f `inputs:openpbr_subsurface_color`, float `inputs:openpbr_subsurface_radius` in centimeters,
+color3f `inputs:openpbr_subsurface_radius_scale` for relative RGB radii, and float
+`inputs:openpbr_subsurface_scatter_anisotropy` for the existing diffusion profile parameters.
+Indirect scattering keeps the renderer’s current diffusion approximation.
 
 ### Coat and fuzz on opaque replacements
 

@@ -153,7 +153,9 @@ PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteractionReadF
 
   if (polymorphicSurfaceMaterialInteraction.type == surfaceMaterialTypeOpaque &&
       (polymorphicSurfaceMaterialInteraction.bdata0 & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) != 0) {
-    polymorphicSurfaceMaterialInteraction.idata0 = loadOpenPbrLayersFromSurface(surfaceIndexTexture[position]);
+    const uvec2 parameters = loadOpenPbrParametersFromSurface(surfaceIndexTexture[position]);
+    polymorphicSurfaceMaterialInteraction.idata0 = parameters.x;
+    polymorphicSurfaceMaterialInteraction.idata1 = parameters.y;
   }
 
   return polymorphicSurfaceMaterialInteraction;

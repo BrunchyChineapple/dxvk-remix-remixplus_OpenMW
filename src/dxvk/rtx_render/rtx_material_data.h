@@ -115,7 +115,11 @@
   X(OpenPbrCoatWeight,               openpbr_coat_weight,                    float,          0.f,                        1.f,                        0.f) \
   X(OpenPbrCoatRoughness,            openpbr_coat_roughness,                 float,          0.f,                        1.f,                        0.f) \
   X(OpenPbrFuzzWeight,               openpbr_fuzz_weight,                    float,          0.f,                        1.f,                        0.f) \
-  X(OpenPbrFuzzRoughness,            openpbr_fuzz_roughness,                 float,          0.f,                        1.f,                        0.5f)
+  X(OpenPbrFuzzRoughness,            openpbr_fuzz_roughness,                 float,          0.f,                        1.f,                        0.5f) \
+  X(OpenPbrSpecularAnisotropy,       openpbr_specular_roughness_anisotropy, float,         -1.f, 1.f, -1.f) \
+  X(OpenPbrThinFilmWeight,           openpbr_thin_film_weight,              float,          0.f, 1.f,  0.f) \
+  X(OpenPbrThinFilmIor,              openpbr_thin_film_ior,                 float,          1.f, 3.f,  1.4f) \
+  X(OpenPbrSubsurfaceWeight,        openpbr_subsurface_weight,             float,          0.f, 1.f,  0.f)
 
 #define LIST_OPAQUE_MATERIAL_PARAMS(X)\
   LIST_OPAQUE_MATERIAL_TEXTURES(X) \

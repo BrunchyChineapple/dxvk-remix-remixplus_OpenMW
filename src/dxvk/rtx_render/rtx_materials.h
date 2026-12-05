@@ -1740,7 +1740,8 @@ struct RtSubsurfaceMaterial {
     const Vector3& albedoTint = Vector3(1.f),
     // SURFACE_MATERIAL_EXTENSION_FLAG_TRANSMITTANCE_* bits (rtx.subsurface.transmittanceFollowsAlbedo).
     const uint8_t transmittanceFlags = 0,
-    const uint32_t openPbrLayers = 0)
+    const uint32_t openPbrLayers = 0,
+    const uint32_t openPbrOptics = 0)
     :
     m_subsurfaceTransmittanceTextureIndex(subsurfaceTransmittanceTextureIndex),
     m_subsurfaceThicknessTextureIndex(subsurfaceThicknessTextureIndex),
@@ -1760,7 +1761,8 @@ struct RtSubsurfaceMaterial {
     m_hasSubsurface { hasSubsurface },
     m_hasAlbedoTint { hasAlbedoTint },
     m_transmittanceFlags { transmittanceFlags },
-    m_openPbrLayers { openPbrLayers }
+    m_openPbrLayers { openPbrLayers },
+    m_openPbrOptics { openPbrOptics }
   {
     updateCachedHash();
   }
@@ -1831,9 +1833,10 @@ struct RtSubsurfaceMaterial {
     // data[16-17]: coat weight, coat roughness, fuzz weight and fuzz roughness, all unorm8.
     writeGPUHelperExplicit<2>(data, offset, m_openPbrLayers & 0xffffu);
     writeGPUHelperExplicit<2>(data, offset, m_openPbrLayers >> 16);
+    writeGPUHelperExplicit<4>(data, offset, m_openPbrOptics);
 
-    // data[18-31]
-    writeGPUPadding<28>(data, offset);
+    // data[20-31]
+    writeGPUPadding<24>(data, offset);
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
 
@@ -1949,6 +1952,9 @@ private:
     if (m_openPbrLayers != 0) {
       m_cachedHash = XXH64(&m_openPbrLayers, sizeof(m_openPbrLayers), m_cachedHash);
     }
+    if (m_openPbrOptics) {
+      m_cachedHash = XXH64(&m_openPbrOptics, sizeof(m_openPbrOptics), m_cachedHash);
+    }
   }
 
   // Thin Opaque Textures Index (Shared with SSS)
@@ -1976,6 +1982,7 @@ private:
   bool m_hasAlbedoTint;
   uint8_t m_transmittanceFlags;
   uint32_t m_openPbrLayers;
+  uint32_t m_openPbrOptics;
 
   XXH64_hash_t m_cachedHash;
 };

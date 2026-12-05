@@ -223,6 +223,7 @@ struct OpaqueSurfaceMaterialInteraction
   // Note: A value of 0 in the thin film thickness indicates the thin film is disabled.
   float thinFilmThickness;
   uint openPbrLayers;
+  uint openPbrOptics;
   uint32_t dlssControlMask;
   uint8_t flags;
 };
@@ -317,7 +318,7 @@ struct PolymorphicSurfaceMaterialInteraction
   float fdata5;
 
   uint idata0;
-  uint16_t idata1;
+  uint idata1;
 
   uint32_t i32data0;
   uint32_t i32data1;

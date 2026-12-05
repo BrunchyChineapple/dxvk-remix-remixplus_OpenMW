@@ -392,17 +392,25 @@ RAB_Surface RAB_GetGBufferSurface(ivec2 pixel, bool previousFrame)
   // RTXDI has the surface index but not the material flags texture. Resolve the
   // same authored layers, excluding the special geometry handled by other BSDFs.
   const uint primarySurfaceIndex = SharedSurfaceIndex[pixel];
-  if (primarySurfaceIndex != SURFACE_INDEX_INVALID && usesOpenPbrOpaqueBase(surface.opaqueSurfaceMaterialInteraction)) {
+  if (primarySurfaceIndex != SURFACE_INDEX_INVALID) {
     const MemoryPolymorphicSurfaceMaterial memoryMaterial = surfaceMaterials[primarySurfaceIndex];
     if (memoryMaterial.isOpaque()) {
       const OpaqueSurfaceMaterial material = opaqueSurfaceMaterialCreate(memoryMaterial);
       const uint layers = loadOpenPbrLayers(material.subsurfaceMaterialIndex);
-      if (layers != 0) {
+      const uint optics = loadOpenPbrOptics(material.subsurfaceMaterialIndex);
+      if (layers != 0 || optics != 0) {
         const Surface sourceSurface = surfaces[primarySurfaceIndex];
         if (!sourceSurface.isMatte && !sourceSurface.isAnimatedWater && !sourceSurface.isEye &&
-            (material.flags & (OPAQUE_SURFACE_MATERIAL_FLAG_IS_HAIR_CARD | OPAQUE_SURFACE_MATERIAL_FLAG_USE_THIN_FILM_LAYER)) == 0 &&
+            (material.flags & OPAQUE_SURFACE_MATERIAL_FLAG_IS_HAIR_CARD) == 0 &&
             cb.opaqueMaterialArgs.thinFilmNormalizedThicknessOverride == 0.0f) {
-          surface.opaqueSurfaceMaterialInteraction.openPbrLayers = layers;
+          surface.opaqueSurfaceMaterialInteraction.openPbrOptics = optics;
+          if ((optics & 0xffu) != 0) {
+            surface.opaqueSurfaceMaterialInteraction.thinFilmThickness = material.thinFilmThicknessConstant;
+          }
+          if (usesOpenPbrOpaqueBase(surface.opaqueSurfaceMaterialInteraction) &&
+              ((material.flags & OPAQUE_SURFACE_MATERIAL_FLAG_USE_THIN_FILM_LAYER) == 0 || (optics & 0xffu) != 0)) {
+            surface.opaqueSurfaceMaterialInteraction.openPbrLayers = layers;
+          }
         }
       }
     }

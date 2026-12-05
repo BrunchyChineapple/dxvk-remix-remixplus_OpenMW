@@ -56,13 +56,29 @@ float opaqueSurfaceMaterialInteractionGetFresnelGrazing(OpaqueSurfaceMaterialInt
 }
 // NV-DXVK end
 
+float openPbrFilmWeight(OpaqueSurfaceMaterialInteraction material)
+{
+  return float(material.openPbrOptics & 0xffu) / 255.0f;
+}
+
+float openPbrSubsurfaceWeight(OpaqueSurfaceMaterialInteraction material)
+{
+  return float((material.openPbrOptics >> 16) & 0xffu) / 255.0f;
+}
+
+float diffusionProfileCoverage(OpaqueSurfaceMaterialInteraction material)
+{
+  const float coverage = openPbrSubsurfaceWeight(material);
+  return coverage > 0.0f ? coverage : 1.0f;
+}
+
 bool usesOpenPbrOpaqueBase(OpaqueSurfaceMaterialInteraction material)
 {
   return cb.opaqueMaterialArgs.enableOpenPbrOpaqueBase
     && (material.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_SPECIAL_SHADING) == 0
-    && material.thinFilmThickness == 0.0f
+    && (material.thinFilmThickness == 0.0f || openPbrFilmWeight(material) > 0.0f)
     && !isThinOpaqueSubsurfaceMaterial(material)
-    && !isSubsurfaceDiffusionProfileMaterial(material);
+    && (!isSubsurfaceDiffusionProfileMaterial(material) || openPbrSubsurfaceWeight(material) > 0.0f);
 }
 
 uint loadOpenPbrLayers(uint extensionIndex)
@@ -71,10 +87,28 @@ uint loadOpenPbrLayers(uint extensionIndex)
   return extensionIndex != SURFACE_INDEX_INVALID ? surfaceMaterialExtensions[extensionIndex].data[2].x : 0u;
 }
 
-uint loadOpenPbrLayersFromSurface(uint surfaceIndex)
+uint loadOpenPbrOptics(uint extensionIndex)
 {
-  const OpaqueSurfaceMaterial surfaceMaterial = opaqueSurfaceMaterialCreate(surfaceMaterials[surfaceIndex]);
-  return loadOpenPbrLayers(surfaceMaterial.subsurfaceMaterialIndex);
+  return extensionIndex != SURFACE_INDEX_INVALID ? surfaceMaterialExtensions[extensionIndex].data[2].y : 0u;
+}
+
+uvec2 loadOpenPbrParametersFromSurface(uint surfaceIndex)
+{
+  const OpaqueSurfaceMaterial material = opaqueSurfaceMaterialCreate(surfaceMaterials[surfaceIndex]);
+  return uvec2(loadOpenPbrLayers(material.subsurfaceMaterialIndex), loadOpenPbrOptics(material.subsurfaceMaterialIndex));
+}
+
+vec3 evalOpaqueFilmFresnel(OpaqueSurfaceMaterialInteraction material, vec3 uncoatedFresnel, float cosine)
+{
+  const float ior = baseReflectivityToIoR(
+    materialIoRVacuum, calcBt709Luminance(material.baseReflectivity));
+  const float thickness = material.thinFilmThickness * OPAQUE_SURFACE_MATERIAL_THIN_FILM_MAX_THICKNESS;
+  const float weight = openPbrFilmWeight(material);
+  const float filmIor = weight > 0.0f
+    ? 1.0f + 2.0f * float((material.openPbrOptics >> 8) & 0xffu) / 255.0f
+    : materialIoRThinFilmLayer;
+  const vec3 film = evalThinFilmFresnel(materialIoRVacuum, filmIor, ior, thickness, cosine);
+  return weight > 0.0f ? mix(uncoatedFresnel, film, weight) : film;
 }
 
 float3 evalOpaqueDiffuse(OpaqueSurfaceMaterialInteraction material, float lightDotView,
@@ -85,16 +119,19 @@ float3 evalOpaqueDiffuse(OpaqueSurfaceMaterialInteraction material, float lightD
     const float diffuseRoughness = overrideRoughness >= 0.0f
       ? overrideRoughness : sqrt(saturate(material.isotropicRoughness));
     float3 transmission;
+    vec3 reflectivity = saturate(material.baseReflectivity / max(material.opacity, materialEpsilon));
+    if (openPbrFilmWeight(material) > 0.0f) {
+      reflectivity = saturate(evalOpaqueFilmFresnel(material, reflectivity, 1.0f));
+    }
     if (cb.opaqueMaterialArgs.enableOpenPbrLayeredDiffuse) {
       // Evaluate layer transmission on the covered portion of the material. The diffuse
       // albedo already incorporates coverage, so the BSDF receives it exactly once.
-      const vec3 reflectivity = saturate(material.baseReflectivity / max(material.opacity, materialEpsilon));
       const vec3 outgoingAlbedo = evalSpecularAlbedoGGXSchlick(reflectivity, material.isotropicRoughness, nDotV);
       const vec3 incomingAlbedo = evalSpecularAlbedoGGXSchlick(reflectivity, material.isotropicRoughness, nDotL);
       transmission = (1.0f - saturate(outgoingAlbedo)) * (1.0f - saturate(incomingAlbedo));
     } else {
       const vec3 glossAlbedo = evalSpecularAlbedoGGXSchlick(
-        material.baseReflectivity, material.isotropicRoughness, nDotV);
+        reflectivity * material.opacity, material.isotropicRoughness, nDotV);
       transmission = 1.0f - saturate(glossAlbedo);
     }
     return transmission * evalOpenPbrDiffuse(material.albedo, diffuseRoughness, lightDotView, nDotL, nDotV);
@@ -1166,7 +1203,15 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
   // account for how much light is being transmitted due to the opacity (similar to how Fresnel on glass works).
   opaqueSurfaceMaterialInteraction.albedo = surface.isMatte ? vec3(0) : albedoToAdjustedAlbedo(albedo, metallic, opacity);
   // Note: Roughness loaded from texture is a perceptual roughness value (for optimal encoding), so this works as intended.
-  calcRoughness(roughness, opaqueSurfaceMaterial.anisotropy,
+  float anisotropy = opaqueSurfaceMaterial.anisotropy;
+  if (anisotropy < 0.0f) {
+    // Express OpenPBR's RMS normalization in the legacy GGX encoding used by the G-buffer.
+    const float axisRatio = 1.0f + anisotropy;
+    const float averageScale = (1.0f + axisRatio) * rsqrt(2.0f * (1.0f + axisRatio * axisRatio));
+    roughness *= sqrt(averageScale);
+    anisotropy = (1.0f - axisRatio) / (1.0f + axisRatio);
+  }
+  calcRoughness(roughness, anisotropy,
     opaqueSurfaceMaterialInteraction.isotropicRoughness,
     opaqueSurfaceMaterialInteraction.anisotropicRoughness);
 
@@ -1209,6 +1254,12 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
     subSurfaceMaterialReadHelper(opaqueSurfaceMaterial.subsurfaceMaterialIndex, surfaceInteraction, opaqueSurfaceMaterial.samplerIndex);
   opaqueSurfaceMaterialInteraction.dlssControlMask = opaqueSurfaceMaterial.dlssControlMask;
   opaqueSurfaceMaterialInteraction.openPbrLayers = 0;
+  opaqueSurfaceMaterialInteraction.openPbrOptics = !surface.isMatte &&
+      (opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_SPECIAL_SHADING) == 0
+    ? loadOpenPbrOptics(opaqueSurfaceMaterial.subsurfaceMaterialIndex) : 0u;
+  if (opaqueSurfaceMaterialInteraction.openPbrOptics != 0) {
+    opaqueSurfaceMaterialInteraction.flags |= OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS;
+  }
   if (!surface.isMatte && usesOpenPbrOpaqueBase(opaqueSurfaceMaterialInteraction)) {
     opaqueSurfaceMaterialInteraction.openPbrLayers = loadOpenPbrLayers(opaqueSurfaceMaterial.subsurfaceMaterialIndex);
     if (opaqueSurfaceMaterialInteraction.openPbrLayers != 0)
@@ -1281,6 +1332,8 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(Polymorp
   opaqueSurfaceMaterialInteraction.flags = polymorphicSurfaceMaterialInteraction.bdata0;
   opaqueSurfaceMaterialInteraction.openPbrLayers = (opaqueSurfaceMaterialInteraction.flags &
     OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) != 0 ? polymorphicSurfaceMaterialInteraction.idata0 : 0u;
+  opaqueSurfaceMaterialInteraction.openPbrOptics = (opaqueSurfaceMaterialInteraction.flags &
+    OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_OPENPBR_LAYERS) != 0 ? polymorphicSurfaceMaterialInteraction.idata1 : 0u;
 
   return opaqueSurfaceMaterialInteraction;
 }
@@ -1330,6 +1383,7 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
 
   // The G-buffer keeps the layer flag. The packed parameters are reloaded using the surface index.
   opaqueSurfaceMaterialInteraction.openPbrLayers = 0;
+  opaqueSurfaceMaterialInteraction.openPbrOptics = 0;
 
   // We don't store this in the G-buffer
   opaqueSurfaceMaterialInteraction.normalDetail = float(0.0f);
@@ -1697,13 +1751,7 @@ SurfaceMaterialInteractionSample opaqueSurfaceMaterialInteractionCalcSpecularRef
 
   if (opaqueSurfaceMaterialInteraction.thinFilmThickness > 0.0)
   {
-    const float refractiveIndex = baseReflectivityToIoR(
-      materialIoRVacuum, calcBt709Luminance(opaqueSurfaceMaterialInteraction.baseReflectivity));
-    const float thinFilmThickness = opaqueSurfaceMaterialInteraction.thinFilmThickness * OPAQUE_SURFACE_MATERIAL_THIN_FILM_MAX_THICKNESS; // convert [0,1] range to nm
-    // Note: Matching the refractive index calculation, compute the thin film assuming the material is surrounded by a vacuum and with a fixed layer IoR.
-    finalFresnel = evalThinFilmFresnel(
-      materialIoRVacuum, materialIoRThinFilmLayer, refractiveIndex,
-      thinFilmThickness, outputDirectionDotMicrofacetNormal);
+    finalFresnel = evalOpaqueFilmFresnel(opaqueSurfaceMaterialInteraction, fresnel, outputDirectionDotMicrofacetNormal);
   }
 #else
   const vec3 finalFresnel = fresnel;
@@ -2102,13 +2150,7 @@ SurfaceMaterialInteractionPSRSample opaqueSurfaceMaterialInteractionCalcPSRRefle
 
   if (opaqueSurfaceMaterialInteraction.thinFilmThickness > 0.0)
   {
-    const float refractiveIndex = baseReflectivityToIoR(
-      materialIoRVacuum, calcBt709Luminance(opaqueSurfaceMaterialInteraction.baseReflectivity));
-    const float thinFilmThickness = opaqueSurfaceMaterialInteraction.thinFilmThickness * OPAQUE_SURFACE_MATERIAL_THIN_FILM_MAX_THICKNESS; // convert [0,1] range to nm
-    // Note: Matching the refractive index calculation, compute the thin film assuming the material is surrounded by a vacuum and with a fixed layer IoR.
-    finalFresnel = evalThinFilmFresnel(
-      materialIoRVacuum, materialIoRThinFilmLayer, refractiveIndex,
-      thinFilmThickness, outputDirectionDotMicrofacetNormal);
+    finalFresnel = evalOpaqueFilmFresnel(opaqueSurfaceMaterialInteraction, fresnel, outputDirectionDotMicrofacetNormal);
   }
 #else
   const vec3 finalFresnel = fresnel;
@@ -2467,13 +2509,7 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjec
 
   if (opaqueSurfaceMaterialInteraction.thinFilmThickness > 0.0)
   {
-    const float refractiveIndex = baseReflectivityToIoR(
-      materialIoRVacuum, calcBt709Luminance(opaqueSurfaceMaterialInteraction.baseReflectivity));
-    const float thinFilmThickness = opaqueSurfaceMaterialInteraction.thinFilmThickness * OPAQUE_SURFACE_MATERIAL_THIN_FILM_MAX_THICKNESS; // convert [0,1] range to nm
-    // Note: Matching the refractive index calculation, compute the thin film assuming the material is surrounded by a vacuum and with a fixed layer IoR.
-    finalFresnel = evalThinFilmFresnel(
-      materialIoRVacuum, materialIoRThinFilmLayer, refractiveIndex,
-      thinFilmThickness, outputDirectionDotMicrofacetNormal);
+    finalFresnel = evalOpaqueFilmFresnel(opaqueSurfaceMaterialInteraction, fresnel, outputDirectionDotMicrofacetNormal);
   }
 #else
   const vec3 finalFresnel = fresnel;

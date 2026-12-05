@@ -30,6 +30,13 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR opaque anisotropy, thin film and subsurface
+
+Opaque USD replacements can author the OpenPBR GGX anisotropy mapping, weighted iridescence and
+diffusion-profile coverage. The material inputs reuse the existing Fresnel and subsurface kernels.
+- Options. Authored per material with default weights of zero.
+- [OpenPBR opaque authoring](../documentation/OpenPbrOpaqueBase.md#opaque-anisotropy-thin-film-and-subsurface)
+
 ### OpenPBR volume scattering
 
 Solid OpenPBR glass can scatter light inside the medium. The indirect path tracer samples RGB free flights and Henyey–Greenstein directions while retaining the material’s surface roughness and refraction.

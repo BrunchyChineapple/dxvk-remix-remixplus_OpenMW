@@ -281,7 +281,8 @@ void evalNEEPrimary(
   // Determine the weight for the lobes lobe
 
   // SSS is a generic version for diffuse, remove the diffuse lobe when SSS is enabled to avoid duplication.
-  const vec3 diffuseLobeWeight = !isDiffusionProfileSss ? splitWeight.diffuseReflectionWeight : vec3(0.0f, 0.0f, 0.0f);
+  const float profileCoverage = isDiffusionProfileSss ? diffusionProfileCoverage(opaqueSurfaceMaterialInteraction) : 0.0f;
+  const vec3 diffuseLobeWeight = (1.0f - profileCoverage) * splitWeight.diffuseReflectionWeight;
   const vec3 specularLobeWeight = splitWeight.specularReflectionWeight;
   const vec3 diffuseTransmissionLobeWeight = splitWeight.diffuseTransmissionWeight;
 
@@ -301,7 +302,7 @@ void evalNEEPrimary(
 
   // Accumulate SSS Radiance, we are not calculating the light throughput here because it's different for every SSS sample.
   // So, we have already multiply the throughput in the sssDiffusionProfileResult.scatteringWeight
-  const vec3 subsurfaceScatteringAttenuatedRadiance = vec3(sssDiffusionProfileResult.scatteringWeight);
+  const vec3 subsurfaceScatteringAttenuatedRadiance = profileCoverage * vec3(sssDiffusionProfileResult.scatteringWeight);
 
   diffuseLobeRadiance += throughput * (diffuseAttenuatedRadiance + diffuseTransmissionAttenuatedRadiance + subsurfaceScatteringAttenuatedRadiance);
   specularLobeRadiance += throughput * specularAttenuatedRadiance;
@@ -371,7 +372,8 @@ void evalDedicatedSunPrimary(
     );
   }
 
-  const vec3 diffuseLobeWeight = !isDiffusionProfileSss ? splitWeight.diffuseReflectionWeight : vec3(0.0f, 0.0f, 0.0f);
+  const float profileCoverage = isDiffusionProfileSss ? diffusionProfileCoverage(opaqueSurfaceMaterialInteraction) : 0.0f;
+  const vec3 diffuseLobeWeight = (1.0f - profileCoverage) * splitWeight.diffuseReflectionWeight;
   const vec3 commonLightThroughput = (invSelectionPdf / lightSample.solidAnglePdf) * vec3(visibility.attenuation);
 
   const vec3 diffuseRadiance = lightSample.radiance * (diffuseLobeWeight + splitWeight.diffuseTransmissionWeight) * commonLightThroughput;

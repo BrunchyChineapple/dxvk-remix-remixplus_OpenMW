@@ -578,7 +578,11 @@ namespace {
           src.getOpenPbrCoatWeight(),
           src.getOpenPbrCoatRoughness(),
           src.getOpenPbrFuzzWeight(),
-          src.getOpenPbrFuzzRoughness()
+          src.getOpenPbrFuzzRoughness(),
+          src.getOpenPbrSpecularAnisotropy(),
+          src.getOpenPbrThinFilmWeight(),
+          src.getOpenPbrThinFilmIor(),
+          src.getOpenPbrSubsurfaceWeight()
         } };
       }
       case MaterialDataType::Translucent: 
@@ -724,6 +728,7 @@ namespace {
           textureOffset,
           textureRotation,
           0.f, 0.f, 0.f, 0.5f, // OpenPBR layers are authored in USD.
+          -1.f, 0.f, 1.4f, 0.f,
         } };
       }
       if (auto extTranslucent = pnext::find<remixapi_MaterialInfoTranslucentEXT>(&info)) {

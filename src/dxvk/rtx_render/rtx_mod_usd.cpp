@@ -809,8 +809,50 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
   }
 
   switch (materialType) {
-  case RtSurfaceMaterialType::Opaque:
-    return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(OpaqueMaterialData::deserialize(getTextureFunctor, shader), particleSystem, shouldIgnore)) };
+  case RtSurfaceMaterialType::Opaque: {
+    auto material = OpaqueMaterialData::deserialize(getTextureFunctor, shader);
+    if (material.getOpenPbrThinFilmWeight() > 0.0f) {
+      static const pxr::TfToken kThickness("inputs:openpbr_thin_film_thickness");
+      float thickness = 0.5f;
+      shader.GetAttribute(kThickness).Get(&thickness);
+      if (std::isfinite(thickness) && thickness > 0.0f) {
+        material.setEnableThinFilm(true);
+        material.setAlphaIsThinFilmThickness(false);
+        material.setThinFilmThicknessConstant(thickness * 1000.0f);
+      } else {
+        material.setOpenPbrThinFilmWeight(0.0f);
+      }
+    }
+
+    if (material.getOpenPbrSubsurfaceWeight() > 0.0f) {
+      static const pxr::TfToken kColor("inputs:openpbr_subsurface_color");
+      static const pxr::TfToken kRadius("inputs:openpbr_subsurface_radius");
+      static const pxr::TfToken kRadiusScale("inputs:openpbr_subsurface_radius_scale");
+      static const pxr::TfToken kAnisotropy("inputs:openpbr_subsurface_scatter_anisotropy");
+      pxr::GfVec3f color(0.8f);
+      pxr::GfVec3f scale(1.0f, 0.5f, 0.25f);
+      float radius = 1.0f;
+      float anisotropy = 0.0f;
+      shader.GetAttribute(kColor).Get(&color);
+      shader.GetAttribute(kRadius).Get(&radius);
+      shader.GetAttribute(kRadiusScale).Get(&scale);
+      shader.GetAttribute(kAnisotropy).Get(&anisotropy);
+      for (size_t i = 0; i < 3; ++i) {
+        color[i] = std::isfinite(color[i]) ? std::clamp(color[i], 0.0f, 1.0f) : 0.8f;
+        scale[i] = std::isfinite(scale[i]) ? std::clamp(scale[i], 0.0f, 1.0f) : 1.0f;
+      }
+      if (std::isfinite(radius) && radius > 0.0f && (scale[0] > 0.0f || scale[1] > 0.0f || scale[2] > 0.0f)) {
+        material.setSubsurfaceDiffusionProfile(true);
+        material.setSubsurfaceTransmittanceColor(Vector3(color[0], color[1], color[2]));
+        material.setSubsurfaceRadius(Vector3(scale[0], scale[1], scale[2]) * radius);
+        material.setSubsurfaceRadiusScale(RtxOptions::getMeterToWorldUnitScale() / 100.0f);
+        material.setSubsurfaceVolumetricAnisotropy(std::isfinite(anisotropy) ? anisotropy : 0.0f);
+      } else {
+        material.setOpenPbrSubsurfaceWeight(0.0f);
+      }
+    }
+    return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(std::move(material), particleSystem, shouldIgnore)) };
+  }
   case RtSurfaceMaterialType::Translucent:
     return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(TranslucentMaterialData::deserialize(getTextureFunctor, shader), particleSystem, shouldIgnore)) };
   case RtSurfaceMaterialType::RayPortal:
