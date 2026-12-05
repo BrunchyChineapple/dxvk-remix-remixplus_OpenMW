@@ -588,7 +588,9 @@ void resolveVertex<T: IBasePayloadState>(
     // Note: Disable translucent approximations when the separate unordered approximations flag is enabled as
     // this approximation logic will be done in the unordered resolve step.
     const bool translucencyTransmissionApprox = packedFlagGet(resolveMode, resolveModeTranslucencyTransmissionApprox);
-    if (!separateUnorderedApproximations || translucencyTransmissionApprox)
+    // Rough glass must reach the path sampler at both interfaces.
+    if (translucentSurfaceMaterialInteraction.perceptualRoughness == 0.0f &&
+        (!separateUnorderedApproximations || translucencyTransmissionApprox))
     {
       float translucentApproximationOutgoingAttenuation = 1.0f;
       const bool approximationHandled = evaluateTranslucentApproximations(
