@@ -575,6 +575,9 @@ namespace {
           src.getTextureScale(),
           src.getTextureOffset(),
           src.getTextureRotation(),
+          src.getOpenPbrSpecularIor(),
+          src.getOpenPbrSpecularWeight(),
+          src.getOpenPbrDiffuseRoughness(),
           src.getOpenPbrCoatWeight(),
           src.getOpenPbrCoatRoughness(),
           src.getOpenPbrFuzzWeight(),
@@ -738,6 +741,7 @@ namespace {
           textureScale,
           textureOffset,
           textureRotation,
+          0.f, -1.f, -1.f, // OpenPBR specular and diffuse overrides are authored in USD.
           0.f, 0.f, 0.f, 0.5f, // OpenPBR layers are authored in USD.
           -1.f, 0.f, 1.4f, 0.f,
         } };
