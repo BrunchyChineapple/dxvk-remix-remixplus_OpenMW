@@ -35,7 +35,7 @@ bool polymorphicSurfaceMaterialHasOpenPbrPartialDiffuse(PolymorphicSurfaceMateri
 
 OpaqueSurfaceMaterialInteraction openPbrPartialDirectMaterial(PolymorphicSurfaceMaterialInteraction interaction)
 {
-  const auto material = translucentSurfaceMaterialInteractionCreate(interaction);
+  const TranslucentSurfaceMaterialInteraction material = translucentSurfaceMaterialInteractionCreate(interaction);
   OpaqueSurfaceMaterialInteraction direct = (OpaqueSurfaceMaterialInteraction)0;
   direct.flags = uint8_t(OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING);
   direct.shadingNormal = material.shadingNormal;

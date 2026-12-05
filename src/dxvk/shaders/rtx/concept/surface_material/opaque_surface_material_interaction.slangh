@@ -2440,7 +2440,7 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjec
   vec3 inputDirection)
 {
   if ((opaqueSurfaceMaterialInteraction.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_PARTIAL_DIRECT_LIGHTING) != 0) {
-    const auto material = opaqueSurfaceMaterialInteraction;
+    const OpaqueSurfaceMaterialInteraction material = opaqueSurfaceMaterialInteraction;
     const float nDotL = dot(material.shadingNormal, inputDirection);
     const float nDotV = dot(material.shadingNormal, minimalRayInteraction.viewDirection);
     SurfaceMaterialInteractionSplitWeight weight = (SurfaceMaterialInteractionSplitWeight)0;
