@@ -1346,13 +1346,16 @@ struct RtTranslucentSurfaceMaterial {
     float transmittanceMeasurementDistance, const Vector3& transmittanceColor,
     bool enableEmission, float emissiveIntensity, const Vector3& emissiveColorConstant,
     bool isThinWalled, float thinWallThickness, bool useDiffuseLayer, uint32_t samplerIndex,
-    uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID, uint8_t openPbrTransmissionMode = 0) :
+    uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID, uint8_t openPbrTransmissionMode = 0,
+    float openPbrTransmissionRoughness = 0.0f) :
     m_normalTextureIndex(normalTextureIndex),
     m_transmittanceTextureIndex(transmittanceTextureIndex),
     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
     m_refractiveIndex(refractiveIndex),
     m_transmittanceMeasurementDistance(transmittanceMeasurementDistance), m_transmittanceColor(transmittanceColor),
     m_enableEmission(enableEmission), m_openPbrTransmissionMode(openPbrTransmissionMode),
+    m_packedTransmissionRoughness(glm::packHalf1x16(openPbrTransmissionMode && !isThinWalled && refractiveIndex > 1.0f
+      ? openPbrTransmissionRoughness : 0.0f)),
     m_emissiveIntensity(emissiveIntensity), m_emissiveColorConstant(emissiveColorConstant),
     m_isThinWalled(isThinWalled), m_thinWallThickness(thinWallThickness), m_useDiffuseLayer(useDiffuseLayer), m_samplerIndex(samplerIndex),
     m_samplerFeedbackStamp(samplerFeedbackStamp)
@@ -1415,8 +1418,11 @@ struct RtTranslucentSurfaceMaterial {
     // data[17]: samplerFeedbackStamp
     writeGPUHelperExplicit<2>(data, offset, m_samplerFeedbackStamp);
 
-    // data[18 - 31]
-    writeGPUPadding<28>(data, offset);
+    // data[18]: OpenPBR perceptual roughness
+    writeGPUHelper(data, offset, m_packedTransmissionRoughness);
+
+    // data[19 - 31]
+    writeGPUPadding<26>(data, offset);
 
     assert(offset - oldOffset == kSurfaceMaterialGPUSize);
   }
@@ -1491,6 +1497,9 @@ private:
     m_cachedHash = XXH3_64bits(&hashData, sizeof(hashData));
     if (m_openPbrTransmissionMode != 0) {
       m_cachedHash = XXH64(&m_openPbrTransmissionMode, sizeof(m_openPbrTransmissionMode), m_cachedHash);
+      if (m_packedTransmissionRoughness) {
+        m_cachedHash = XXH64(&m_packedTransmissionRoughness, sizeof(m_packedTransmissionRoughness), m_cachedHash);
+      }
     }
   }
 
@@ -1525,6 +1534,7 @@ private:
   float m_transmittanceMeasurementDistance;
   bool m_enableEmission;
   uint8_t m_openPbrTransmissionMode;
+  uint16_t m_packedTransmissionRoughness;
   float m_emissiveIntensity;
   Vector3 m_emissiveColorConstant;
   bool m_isThinWalled;

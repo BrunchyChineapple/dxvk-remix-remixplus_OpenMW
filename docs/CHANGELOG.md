@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### OpenPBR rough transmission
+
+Solid OpenPBR glass can author isotropic specular roughness. The same sampled GGX interface handles reflection and refraction, with material absorption in the volume.
+- Options. Per-material USD input defaults to smooth glass.
+- [OpenPBR transmission authoring](../documentation/OpenPbrOpaqueBase.md#absorbing-transmission)
+
 ### OpenPBR absorbing transmission
 
 USD replacements can opt into dielectric transmission with a linear RGB color, thin-sheet or solid geometry,

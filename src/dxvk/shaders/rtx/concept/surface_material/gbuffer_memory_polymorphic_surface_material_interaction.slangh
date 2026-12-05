@@ -86,8 +86,9 @@ GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfa
   GBufferMemoryPolymorphicSurfaceMaterialInteraction gBufferMemoryPolymorphicSurfaceMaterialInteraction;
 
   gBufferMemoryPolymorphicSurfaceMaterialInteraction.worldShadingNormal = f16vec3(translucentSurfaceMaterialInteraction.shadingNormal);
-  // Todo: Fill out with roughness value when the translucent material adds roughness. For now though, use fallback.
-  gBufferMemoryPolymorphicSurfaceMaterialInteraction.perceptualRoughness = surfaceMaterialInteractionSerializationDataFallbackPerceptualRoughness;
+  gBufferMemoryPolymorphicSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterialInteraction.perceptualRoughness > 0.0f
+    ? float16_t(translucentSurfaceMaterialInteraction.perceptualRoughness)
+    : surfaceMaterialInteractionSerializationDataFallbackPerceptualRoughness;
 
   // Note: Translucent materials do not have a standard diffuse albedo in the primary GBuffer. Decal-modified
   // translucent diffuse layers are patched by the deferred decal pass so the ordinary glass path preserves legacy transmission.

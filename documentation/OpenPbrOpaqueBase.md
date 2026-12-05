@@ -53,6 +53,7 @@ Intermediate weights currently use the existing material and emit an import warn
 | --- | --- | --- |
 | inputs:openpbr_transmission_color | (1, 1, 1) | Linear RGB transmission color. |
 | inputs:openpbr_transmission_depth | 0 | Length in centimeters for the transmission color of a closed volume. Remix converts it using the scene scale. |
+| inputs:openpbr_specular_roughness | 0 | Isotropic roughness from 0 to 1 for solid glass. |
 | inputs:openpbr_specular_ior | 1.5 | Dielectric index of refraction, clamped to the supported range of 1 to 3. |
 | inputs:openpbr_geometry_thin_walled | false | Treat a pane as a thin sheet and use its color at normal incidence. |
 
@@ -60,6 +61,10 @@ Closed volumes with positive depth use Beer–Lambert absorption. Zero depth tin
 leaves the interior clear. Thin sheets use angle-dependent absorption and the two dielectric interfaces while
 preserving the net ray direction. They also transmit colored light in the thin-surface visibility pass.
 
-This preview uses Remix's ideal specular reflection and refraction paths with exact dielectric Fresnel.
-Rough transmission, volume scattering, dispersion, weighted opaque-to-translucent mixtures, and stacking
-the opaque coat and fuzz lobes over transmission require separate integration.
+A positive roughness on solid glass uses the same isotropic GGX distribution for reflection and refraction.
+The material samples a visible facet before evaluating dielectric Fresnel, so total internal reflection
+follows the sampled facet. Smooth glass uses the ideal reflection and refraction paths. Thin sheets use
+the smooth two-interface model.
+
+Rough thin sheets, anisotropy, volume scattering, dispersion, weighted opaque-to-translucent mixtures,
+and stacking coat and fuzz over transmission require separate integration.

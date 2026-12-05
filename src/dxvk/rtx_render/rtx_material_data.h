@@ -154,7 +154,8 @@
   X(WrapModeU,                        wrap_mode_u,                        uint8_t,  lss::Mdl::WrapMode::Clamp,  lss::Mdl::WrapMode::Clip,  lss::Mdl::WrapMode::Repeat) \
   X(WrapModeV,                        wrap_mode_v,                        uint8_t,  lss::Mdl::WrapMode::Clamp,  lss::Mdl::WrapMode::Clip,  lss::Mdl::WrapMode::Repeat) \
   LIST_TEXTURE_TRANSFORM_CONSTANTS(X) \
-  X(OpenPbrTransmissionMode,        unused_in_usd_openpbr_mode,    uint32_t, 0u,      2u,                       0u)
+  X(OpenPbrTransmissionMode,        unused_in_usd_openpbr_mode,    uint32_t,  0u,    2u,    0u) \
+  X(OpenPbrTransmissionRoughness,  unused_in_usd_openpbr_roughness, float,   0.f,   1.f,   0.f)
 
 #define LIST_TRANSLUCENT_MATERIAL_PARAMS(X)\
   LIST_TRANSLUCENT_MATERIAL_TEXTURES(X) \

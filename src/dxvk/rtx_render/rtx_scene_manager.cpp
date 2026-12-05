@@ -2668,7 +2668,8 @@ namespace dxvk {
       translucentMaterialData.getEnableDiffuseLayer(),
       samplerIndex,
       samplerFeedbackStamp,
-      static_cast<uint8_t>(transmissionMode)
+      static_cast<uint8_t>(transmissionMode),
+      translucentMaterialData.getOpenPbrTransmissionRoughness()
     };
   }
 

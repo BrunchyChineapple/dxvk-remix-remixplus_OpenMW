@@ -211,6 +211,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor = colorToR5G6B5(linearToGammaFast(emissiveColor));
 
   translucentSurfaceMaterialInteraction.flags = translucentSurfaceMaterial.flags;
+  translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
 
 #ifdef RAY_TRACING_PRIMARY_RAY
   storeSamplerFeedback(translucentSurfaceMaterial.samplerFeedbackStamp, surfaceInteraction);
@@ -236,6 +237,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.thicknessOrMeasurementDistance = polymorphicSurfaceMaterialInteraction.fdata2;
   translucentSurfaceMaterialInteraction.diffuseOpacity = polymorphicSurfaceMaterialInteraction.fdata3;
   translucentSurfaceMaterialInteraction.normalDetail = polymorphicSurfaceMaterialInteraction.fdata4;
+  translucentSurfaceMaterialInteraction.perceptualRoughness = polymorphicSurfaceMaterialInteraction.fdata5;
   translucentSurfaceMaterialInteraction.flags = polymorphicSurfaceMaterialInteraction.bdata0;
   translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex = polymorphicSurfaceMaterialInteraction.idata0;
   translucentSurfaceMaterialInteraction.sourcePackedGammaEmissiveColor = polymorphicSurfaceMaterialInteraction.idata1;
@@ -280,6 +282,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
   translucentSurfaceMaterialInteraction.shadingNormal = gBufferMemoryPolymorphicSurfaceMaterialInteraction.worldShadingNormal;
   // Note: We don't store this in the G-buffer, so set it to 0.
   translucentSurfaceMaterialInteraction.normalDetail = 0.0f;
+  translucentSurfaceMaterialInteraction.perceptualRoughness = translucentSurfaceMaterial.perceptualRoughness;
   translucentSurfaceMaterialInteraction.baseReflectivity =
     gBufferMemoryPolymorphicSurfaceMaterialInteraction.baseReflectivity.x;
   translucentSurfaceMaterialInteraction.refractiveIndex = translucentSurfaceMaterial.refractiveIndex;
@@ -346,9 +349,9 @@ SurfaceMaterialInteractionLobeInformation translucentSurfaceMaterialInteractionG
   surfaceMaterialInteractionLobeInformation.diffuseTransmissionPresent = false;
   surfaceMaterialInteractionLobeInformation.specularTransmissionPresent = true;
 
-  // Todo: Change these flags conditionally if roughness is ever added to the translucent material.
-  surfaceMaterialInteractionLobeInformation.specularReflectionDirac = true;
-  surfaceMaterialInteractionLobeInformation.specularTransmissionDirac = true;
+  const bool smooth = translucentSurfaceMaterialInteraction.perceptualRoughness == 0.0f;
+  surfaceMaterialInteractionLobeInformation.specularReflectionDirac = smooth;
+  surfaceMaterialInteractionLobeInformation.specularTransmissionDirac = smooth;
 
   return surfaceMaterialInteractionLobeInformation;
 }
@@ -738,15 +741,95 @@ SurfaceMaterialInteractionSample translucentSurfaceMaterialInteractionCalcSpecul
   return materialSample;
 }
 
+// Samples a solid dielectric interface using Smith GGX visible normals.
+void translucentSurfaceMaterialInteractionCalcRoughSample(
+  TranslucentSurfaceMaterialInteraction material,
+  float lobeRandom, inout RNG randomState,
+  MinimalRayInteraction ray,
+  out SurfaceMaterialInteractionSample materialSample,
+  out SurfaceMaterialInteractionLobeSample lobe,
+  inout bool insideMedium, inout bool penetrateSurface)
+{
+  materialSample.inputDirection = vec3(0.0f);
+  materialSample.throughput = vec3(0.0f);
+  materialSample.solidAnglePdf = 0.0f;
+  lobe.lobe = translucentLobeTypeSpecularReflection;
+  lobe.pdf = 0.0f;
+
+  const vec3 normal = normalize(material.shadingNormal);
+  const vec3 view = normalize(ray.viewDirection);
+  const float cosView = dot(view, normal);
+  if (cosView <= 0.0f) {
+    return;
+  }
+
+  vec3 tangent;
+  vec3 bitangent;
+  calcOrthonormalBasis(normal, tangent, bitangent);
+  const vec3 localView = vec3(dot(view, tangent), dot(view, bitangent), cosView);
+  const float alpha = max(material.perceptualRoughness * material.perceptualRoughness, 0.001f);
+  const vec2 roughness = vec2(alpha);
+  const float u = getNextSampleBlueNoise(randomState);
+  const float v = getNextSampleBlueNoise(randomState);
+  const vec3 facet = calcGGXVisibleNormalDistributionSample(roughness, localView, vec2(u, v));
+  const float viewDotFacet = dot(localView, facet);
+  if (viewDotFacet <= 0.0f) {
+    return;
+  }
+
+  const float eta = insideMedium ? material.refractiveIndex : rcp(material.refractiveIndex);
+  const float fresnel = evalOpenPbrTransmissionFresnel(eta, viewDotFacet);
+  const bool reflection = fresnel >= 1.0f || lobeRandom < fresnel;
+  const vec3 localLight = reflection ? reflect(-localView, facet) : refract(-localView, facet, eta);
+  const float cosLight = reflection ? localLight.z : -localLight.z;
+  if (cosLight <= 0.0f) {
+    return;
+  }
+
+  const float normalPdf = evalGGXVisibleNormalDistribution(
+    roughness, localView.x, localView.y, cosView, facet.x, facet.y, facet.z, viewDotFacet);
+  // Convert the visible-normal density to a direction density with the refraction Jacobian.
+  const float lightDotFacet = dot(localLight, facet);
+  const float refractionDenominator = eta * viewDotFacet + lightDotFacet;
+  const float directionJacobian = reflection
+    ? rcp(4.0f * viewDotFacet)
+    : abs(lightDotFacet) / max(refractionDenominator * refractionDenominator, 1e-10f);
+  const float masking = evalGGXShadowing(roughness, localView.x, localView.y, cosView);
+  const float shadowingMasking = evalHeightCorrelatedGGXShadowingMasking(
+    roughness, localLight.x, localView.x, localLight.y, localView.y, cosLight, cosView);
+
+  lobe.lobe = reflection ? translucentLobeTypeSpecularReflection : translucentLobeTypeSpecularTransmission;
+  lobe.pdf = reflection ? fresnel : 1.0f - fresnel;
+  materialSample.inputDirection = tangent * localLight.x + bitangent * localLight.y + normal * localLight.z;
+  materialSample.throughput = vec3(lobe.pdf * saturate(shadowingMasking / max(masking, materialEpsilon)));
+  materialSample.solidAnglePdf = normalPdf * directionJacobian;
+
+  if (!reflection) {
+    if ((material.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPENPBR_INTERFACE_TINT) != 0) {
+      materialSample.throughput *= material.transmittanceColor;
+    }
+    insideMedium = !insideMedium;
+    penetrateSurface = true;
+  }
+}
+
 void translucentSurfaceMaterialInteractionCalcSample(
   TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteraction,
   float lobeRandom,
+  inout RNG randomState,
   vec4 tangentToWorldSpaceQuaternion,
   MinimalRayInteraction minimalRayInteraction,
   inout SurfaceMaterialInteractionSample surfaceMaterialInteractionSample,
   inout SurfaceMaterialInteractionLobeSample surfaceMaterialInteractionLobeSample,
   inout bool insideMedium, inout bool penetrateSurface)
 {
+  if (translucentSurfaceMaterialInteraction.perceptualRoughness > 0.0f) {
+    translucentSurfaceMaterialInteractionCalcRoughSample(
+      translucentSurfaceMaterialInteraction, lobeRandom, randomState, minimalRayInteraction,
+      surfaceMaterialInteractionSample, surfaceMaterialInteractionLobeSample, insideMedium, penetrateSurface);
+    return;
+  }
+
   surfaceMaterialInteractionLobeSample = translucentSurfaceMaterialInteractionCalcLobeSample(
     translucentSurfaceMaterialInteraction, lobeRandom, minimalRayInteraction, insideMedium);
 

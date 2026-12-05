@@ -43,8 +43,7 @@ CoreSurfaceMaterial coreSurfaceMaterialLoad(uint surfaceIndex)
   return core;
 }
 
-// The full material record's view of a class 1 (translucent) core record. Bytes 0-35 are the TranslucentSurfaceMaterial
-// record verbatim (TranslucentSurfaceMaterial is 36 B), which is all translucentSurfaceMaterialCreate decodes.
+// The full material record reads the first 38 bytes of a class 1 core record verbatim.
 MemoryPolymorphicSurfaceMaterial coreSurfaceMaterialTranslucentMemory(uint surfaceIndex)
 {
   MemoryPolymorphicSurfaceMaterial memory;

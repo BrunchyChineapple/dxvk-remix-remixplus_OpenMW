@@ -147,8 +147,11 @@ struct TranslucentSurfaceMaterial
   // 17
   uint16_t samplerFeedbackStamp;
 
+  // 18: OpenPBR perceptual roughness
+  float16_t perceptualRoughness;
+
   // padding (to keep size matching with MemoryPolymorphicSurfaceMaterial)
-  uint16_t data[14];
+  uint16_t data[13];
 };
 
 struct RayPortalSurfaceMaterial
@@ -241,6 +244,7 @@ struct MemoryDecalMaterialInteraction
 struct TranslucentSurfaceMaterialInteraction
 {
   vec3 shadingNormal;
+  float perceptualRoughness;
   float normalDetail; // 1.0 - dot(shadingNormal, interpolatedNormal)
 
   float baseReflectivity;

@@ -608,7 +608,8 @@ namespace {
           src.getTextureScale(),
           src.getTextureOffset(),
           src.getTextureRotation(),
-          src.getOpenPbrTransmissionMode()
+          src.getOpenPbrTransmissionMode(),
+          src.getOpenPbrTransmissionRoughness()
         } };
       }
       case MaterialDataType::RayPortal:
@@ -749,6 +750,7 @@ namespace {
           textureOffset,
           textureRotation,
           0u, // OpenPBR transmission is authored in USD.
+          0.0f,
         } };
       }
       if (auto extPortal = pnext::find<remixapi_MaterialInfoPortalEXT>(&info)) {
