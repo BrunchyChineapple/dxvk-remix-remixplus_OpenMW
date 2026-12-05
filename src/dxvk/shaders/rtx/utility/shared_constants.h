@@ -74,6 +74,7 @@ static const uint8_t surfaceMaterialTypeMask = uint8_t(0x3u);
 
 #define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_HAS_HEIGHT_TEXTURE (1 << 0)
 #define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_USE_THIN_FILM_LAYER (1 << 1)
+#define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_SPECIAL_SHADING (1 << 3)
 // flags overlap with type field when in gbuffer, which occupies last 2 bits.
 #define OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_MASK 0x3F
 

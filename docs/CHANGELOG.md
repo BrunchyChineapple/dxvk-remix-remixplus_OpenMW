@@ -30,6 +30,12 @@ Entry format:
 
 ## 2026-12-05
 
+### Experimental OpenPBR opaque base
+
+Opaque diffuse shading can use OpenPBR's energy-preserving rough diffuse lobe below the existing GGX reflection. The comparison uses existing texture maps and preserves the legacy path by default.
+- Option. `rtx.opaqueMaterial.enableOpenPbrOpaqueBase` defaults to off and is independent of the graphics preset.
+- [OpenPBR opaque base documentation](../documentation/OpenPbrOpaqueBase.md)
+
 ### Material texture transforms
 
 Opaque and translucent Remix materials can scale, rotate, offset and scroll their textures. The default transform preserves existing material keys.

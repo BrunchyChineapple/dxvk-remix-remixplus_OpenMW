@@ -113,3 +113,7 @@ What that means for releases:
 
 - `rtx_screenshot_pq_icc.h`: a libjxl-generated PQ ICC profile (desc `RGB_D65_202_Rel_PeQ`, 4344 bytes), the one
   SKIV (SpecialKO/SKIV) and the NVIDIA app embed in their HDR PNGs. Its copyright tag states CC0; included unmodified.
+
+### OpenPBR rough diffuse
+
+- The EON implementation by Jamie Portsmouth, Peter Kutz and Stephen Hill is used under the MIT license. The notice is in `ThirdPartyLicenses.txt`.

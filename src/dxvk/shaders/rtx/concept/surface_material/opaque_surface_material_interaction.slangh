@@ -22,6 +22,7 @@
 #pragma once
 
 #include "opaque_surface_material_blending.slangh"
+#include "../../utility/openpbr_diffuse.slangh"
 
 // Opaque Surface Material Interaction Constants
 
@@ -53,6 +54,25 @@ float opaqueSurfaceMaterialInteractionGetFresnelGrazing(OpaqueSurfaceMaterialInt
     cb.opaqueMaterialArgs.legacyFresnelGrazing : 1.0f;
 }
 // NV-DXVK end
+
+float3 evalOpaqueDiffuse(OpaqueSurfaceMaterialInteraction material, float lightDotView,
+                        float nDotL, float nDotV, float nDotH)
+{
+  if (cb.opaqueMaterialArgs.enableOpenPbrOpaqueBase
+      && (material.flags & OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_SPECIAL_SHADING) == 0
+      && material.thinFilmThickness == 0.0f
+      && !isThinOpaqueSubsurfaceMaterial(material)
+      && !isSubsurfaceDiffusionProfileMaterial(material)) {
+    // The resolved diffuse albedo already accounts for metalness and coverage.
+    const float diffuseRoughness = sqrt(saturate(material.isotropicRoughness));
+    // Model the glossy layer's transmission with a directional GGX albedo fit.
+    const float3 glossAlbedo = evalSpecularAlbedoGGXSchlick(
+      material.baseReflectivity, material.isotropicRoughness, nDotV);
+    return (1.0f - saturate(glossAlbedo)) *
+      evalOpenPbrDiffuse(material.albedo, diffuseRoughness, lightDotView, nDotL, nDotV);
+  }
+  return evalHammonDiffuse(material.albedo, material.isotropicRoughness, lightDotView, nDotL, nDotV, nDotH);
+}
 
 #ifdef OPAQUE_MATERIAL_USE_POM
 // Parallax Occlusion Mapping Helper Functions
@@ -827,6 +847,9 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
   // it has been directly enabled by the material itself.
   const bool thinFilmEnabled = opaqueSurfaceMaterial.flags & OPAQUE_SURFACE_MATERIAL_FLAG_USE_THIN_FILM_LAYER;
   const bool isHairCardMaterial = opaqueSurfaceMaterial.flags & OPAQUE_SURFACE_MATERIAL_FLAG_IS_HAIR_CARD;
+  if (isHairCardMaterial || surface.isAnimatedWater || surface.isEye) {
+    opaqueSurfaceMaterialInteraction.flags |= OPAQUE_SURFACE_MATERIAL_INTERACTION_FLAG_SPECIAL_SHADING;
+  }
   const bool normalIsTangentXY = opaqueSurfaceMaterial.flags & OPAQUE_SURFACE_MATERIAL_FLAG_NORMAL_TANGENT_XY;
   const float materialLodBias = isHairCardMaterial ? cb.hairCardMipBias : 0.0f;
 
@@ -1507,9 +1530,8 @@ SurfaceMaterialInteractionSample opaqueSurfaceMaterialInteractionCalcDiffuseRefl
   const vec3 lambertTransmissionWeight = (isThinOpaqueSubsurface && subsurfaceMaterial.measurementDistance <= 0.05f) ? 0.5f : 1.0f;
 
   const vec3 weight =
-    evalHammonDiffuse(opaqueSurfaceMaterialInteraction.albedo, opaqueSurfaceMaterialInteraction.isotropicRoughness,
-      inputDirectionDotOutputDirection, normalDotInputDirection,
-      normalDotOutputDirection, normalDotMicrofacetNormal) * lambertTransmissionWeight;
+    evalOpaqueDiffuse(opaqueSurfaceMaterialInteraction, inputDirectionDotOutputDirection,
+      normalDotInputDirection, normalDotOutputDirection, normalDotMicrofacetNormal) * lambertTransmissionWeight;
   const vec3 throughput =
     saferPositiveDivide(weight, vec3(cosineHemisphereSolidAnglePdf), materialEpsilon, materialMaximum) *
     normalDotInputDirection;
@@ -2303,9 +2325,8 @@ SurfaceMaterialInteractionSplitWeight opaqueSurfaceMaterialInteractionCalcProjec
   // which makes it non-trivial to modify. This should be fine though as the thin film will only add a small bit of extra reflection in some cases (due to having two Fresnel layers),
   // or attenuate the reflected signal due to destructive interference, nothing major enough that'd majorly change the amount of transmitted light to make the diffuse contribution look very
   // wrong, though it may be slightly the wrong color in some instances, assuming that transmitted light interferes in the same way.
-  const vec3 diffuseReflectionWeight = evalHammonDiffuse(
-    opaqueSurfaceMaterialInteraction.albedo, opaqueSurfaceMaterialInteraction.isotropicRoughness,
-    inputDirectionDotOutputDirection, normalDotInputDirection,
+  const vec3 diffuseReflectionWeight = evalOpaqueDiffuse(
+    opaqueSurfaceMaterialInteraction, inputDirectionDotOutputDirection, normalDotInputDirection,
     normalDotOutputDirection, normalDotMicrofacetNormal);
   const vec3 specularReflectionWeight = min(finalFresnel * normalDistributionFunction * visibility, vec3(float16Max));
 

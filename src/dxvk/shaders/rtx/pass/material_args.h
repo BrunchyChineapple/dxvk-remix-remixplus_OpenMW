@@ -46,6 +46,10 @@ struct OpaqueMaterialArgs {
   float legacySpecularLevel = 1.f;
   float legacyFresnelGrazing = 1.f;
   // NV-DXVK end
+  uint enableOpenPbrOpaqueBase = 0;
+  uint openPbrPadding0 = 0;
+  uint openPbrPadding1 = 0;
+  uint openPbrPadding2 = 0;
 };
 
 struct TranslucentMaterialArgs {
@@ -76,6 +80,9 @@ namespace dxvk {
 
 struct OpaqueMaterialOptions {
   friend class ImGUI;
+
+  RTX_OPTION("rtx.opaqueMaterial", bool, enableOpenPbrOpaqueBase, false,
+             "Use the experimental OpenPBR glossy-diffuse base for opaque materials. Existing roughness maps also drive diffuse roughness.");
 
   // Modifiers
 
@@ -112,6 +119,7 @@ struct OpaqueMaterialOptions {
 
 public:
   static void fillShaderParams(OpaqueMaterialArgs& args) {
+    args.enableOpenPbrOpaqueBase = enableOpenPbrOpaqueBase();
     args.albedoScale = albedoScale();
     args.albedoBias = albedoBias();
     args.roughnessScale = roughnessScale();

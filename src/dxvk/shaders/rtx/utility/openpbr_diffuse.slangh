@@ -1,0 +1,52 @@
+/*
+MIT License
+
+Copyright (c) 2024 Jamie Portsmouth
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+#pragma once
+
+// Adapted from the EON diffuse BRDF reference by Jamie Portsmouth, Peter Kutz and Stephen Hill.
+// https://github.com/jamportz/EON-diffuse/tree/3745d9b895316b585451a4ba541a7f3015cdf6bd
+
+float evalOpenPbrFujiiAlbedo(float cosine, float roughness, float singleScatterScale) {
+  const float x = 1.0f - saturate(cosine);
+  const float directional = x * (0.0571085289f + x * (0.491881867f + x * (-0.332181442f + x * 0.0714429953f)));
+  return saturate((1.0f + roughness * directional) * singleScatterScale);
+}
+
+float3 evalOpenPbrDiffuse(float3 albedo, float roughness, float lightDotView, float nDotL, float nDotV) {
+  const float invPi = 0.3183098861837907f;
+  if (roughness <= 0.0f) {
+    return albedo * invPi;
+  }
+
+  const float singleScatterScale = rcp(1.0f + (0.5f - 2.0f * invPi / 3.0f) * roughness);
+  const float azimuthalDot = lightDotView - nDotL * nDotV;
+  const float projectedDot = azimuthalDot > 0.0f
+    ? azimuthalDot / max(1.0e-7f, max(nDotL, nDotV)) : azimuthalDot;
+  const float3 singleScatter = albedo * (singleScatterScale * max(0.0f, 1.0f + roughness * projectedDot));
+  const float averageAlbedo = singleScatterScale * (1.0f + (2.0f / 3.0f - 28.0f * invPi / 15.0f) * roughness);
+  const float lostAverage = 1.0f - averageAlbedo;
+  const float lostLight = 1.0f - evalOpenPbrFujiiAlbedo(nDotL, roughness, singleScatterScale);
+  const float lostView = 1.0f - evalOpenPbrFujiiAlbedo(nDotV, roughness, singleScatterScale);
+  const float3 recycledAlbedo = albedo * albedo * averageAlbedo / (1.0f - albedo * lostAverage);
+  return (singleScatter + recycledAlbedo * (lostLight * lostView / max(lostAverage, 1.0e-7f))) * invPi;
+}
