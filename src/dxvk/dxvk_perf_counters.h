@@ -89,6 +89,9 @@ namespace dxvk::perf {
     D3D9VertexCapture,  // prepareVertexCapture
     D3D9Commit,         // CommitGeometryToRT (queue push + EmitCs)
     D3D9PreKey,         // Pre-key + early change test (nested in D3D9PrepareRT)
+    SceneLightAdd,
+    SceneLightUpdate,
+    SceneLightRemove,
     Count
   };
 
@@ -98,7 +101,8 @@ namespace dxvk::perf {
     "DrawLightInstance", "CreateRetained", "UpdateRetained", "UpdateRetainedBatch", "DestroyRetained",
     "DrawRetained", "SetupCamera", "SetConfigVariable", "Present", "RenderD3D11",
     "D3D9Draw", "D3D9PrepareRT", "D3D9Index", "D3D9Textures", "D3D9Vertices", "D3D9HashSchedule",
-    "D3D9VertexCapture", "D3D9Commit", "D3D9PreKey"
+    "D3D9VertexCapture", "D3D9Commit", "D3D9PreKey",
+    "SceneLightAdd", "SceneLightUpdate", "SceneLightRemove"
   };
 
   struct ApiStat {

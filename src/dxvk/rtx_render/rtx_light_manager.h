@@ -152,6 +152,10 @@ public:
   // and light matching. Remove external lights by calling light->markForGarbageCollection().
   RtLight* createExternallyTrackedLight(const RtLight& light);
   void updateExternallyTrackedLight(RtLight* light, const RtLight& newLight);
+  void addSceneLight(remixapi_SceneLightHandle handle, uint64_t replacementHash, const RtLight& light);
+  void updateSceneLight(remixapi_SceneLightHandle handle, const RtLight& light);
+  void removeSceneLight(remixapi_SceneLightHandle handle);
+  size_t getSceneLightCount() const { return m_sceneLights.size(); }
   void addExternalLight(remixapi_LightHandle handle, const RtLight& rtlight);
   void addExternalDomeLight(remixapi_LightHandle handle, const DomeLight& domeLight);
   void removeExternalLight(remixapi_LightHandle handle);
@@ -185,6 +189,14 @@ private:
     std::vector<RtLight> lights;
   };
   std::unordered_map<remixapi_LightHandle, ExternalLightReplacement> m_externalLightReplacements;
+  struct SceneLight {
+    RtLight light;
+    uint64_t replacementHash;
+    ExternalLightReplacement replacement;
+  };
+  std::unordered_map<remixapi_SceneLightHandle, SceneLight> m_sceneLights;
+  void appendExternalLight(RtLight& original, const std::shared_ptr<const ReplacementBucket>& bucket,
+                           ExternalLightReplacement& replacement);
   std::unordered_map<remixapi_LightHandle, DomeLight> m_externalDomeLights;
   std::unordered_set<remixapi_LightHandle> m_externalActiveLightList;
   remixapi_LightHandle m_externalActiveDomeLight = nullptr;

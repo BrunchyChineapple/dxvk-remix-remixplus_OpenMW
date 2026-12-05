@@ -65,7 +65,7 @@
 // MAJOR for any change to an existing layout. PATCH does not affect the check.
 // See docs/RemixApi-Migration.md, "Version and compatibility".
 #define REMIXAPI_VERSION_MAJOR 1
-#define REMIXAPI_VERSION_MINOR 0
+#define REMIXAPI_VERSION_MINOR 1
 #define REMIXAPI_VERSION_PATCH 0
 
 
@@ -226,6 +226,7 @@ extern "C" {
   typedef struct remixapi_MaterialHandle_T* remixapi_MaterialHandle;
   typedef struct remixapi_MeshHandle_T* remixapi_MeshHandle;
   typedef struct remixapi_LightHandle_T* remixapi_LightHandle;
+  typedef struct remixapi_SceneLightHandle_T* remixapi_SceneLightHandle;
   typedef struct remixapi_TextureHandle_T* remixapi_TextureHandle;
 
   typedef const wchar_t* remixapi_Path;
@@ -964,6 +965,21 @@ extern "C" {
     PFN_remixapi_BridgeCallback beginSceneCallback,
     PFN_remixapi_BridgeCallback endSceneCallback,
     PFN_remixapi_BridgeCallback presentCallback);
+
+  // Optional retained analytical-light exports. Handles are device-local and independent of info->hash.
+  // Add latches a nonzero hash as the Toolkit replacement key. An update changes the light definition
+  // while retaining that key, and a zero key uses the original light's computed hash. Dome lights use
+  // the existing CreateLight path.
+  typedef remixapi_ErrorCode(REMIXAPI_PTR* PFN_remixapi_SceneLightAdd)(
+    const remixapi_LightInfo* info, remixapi_SceneLightHandle* out_handle);
+  typedef remixapi_ErrorCode(REMIXAPI_PTR* PFN_remixapi_SceneLightUpdate)(
+    remixapi_SceneLightHandle handle, const remixapi_LightInfo* info);
+  typedef remixapi_ErrorCode(REMIXAPI_PTR* PFN_remixapi_SceneLightRemove)(remixapi_SceneLightHandle handle);
+  REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_SceneLightAdd(
+    const remixapi_LightInfo* info, remixapi_SceneLightHandle* out_handle);
+  REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_SceneLightUpdate(
+    remixapi_SceneLightHandle handle, const remixapi_LightInfo* info);
+  REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_SceneLightRemove(remixapi_SceneLightHandle handle);
 
   // Internal helper to auto-instance persistent external API lights once per frame
   typedef remixapi_ErrorCode(REMIXAPI_PTR* PFN_remixapi_AutoInstancePersistentLights)(void);

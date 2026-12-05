@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <limits>
 
+#include "../dxvk_perf_counters.h"
 #include "rtx_fork_hooks.h"
 #include "rtx_asset_replacer.h"
 #include "rtx_light_manager.h"
@@ -93,6 +94,10 @@ namespace dxvk {
     m_lights.clear();
     m_linearizedLights.clear();
     m_externalLightReplacements.clear();
+    for (auto& [handle, entry] : m_sceneLights) {
+      entry.replacement = {};
+      entry.light.setBufferIdx(kNewLightIdx);
+    }
     m_lightDebugUILock.unlock();
   }
 
@@ -266,42 +271,62 @@ namespace dxvk {
         continue;
       }
 
-      auto& replacement = m_externalLightReplacements[handle];
-      if (replacement.bucket != bucket) {
-        replacement.bucket = bucket;
-        replacement.lights.clear();
-        replacement.lights.reserve(bucket->replacements.size());
-      }
+      appendExternalLight(original, bucket, m_externalLightReplacements[handle]);
+    }
 
-      const Matrix4 transform(original.getPosition());
-      size_t slot = 0;
-      for (const auto& asset : bucket->replacements) {
-        if (asset.type != AssetReplacement::eLight || !asset.lightData.has_value()) {
-          continue;
-        }
-
-        LightData lightData = *asset.lightData;
-        lightData.merge(original.getSphereLight());
-        RtLight light = lightData.toRtLight();
-        if (lightData.relativeTransform()) {
-          light.applyTransform(transform);
-        }
-
-        if (slot < replacement.lights.size()) {
-          updateLight(replacement.lights[slot], light);
-          replacement.lights[slot] = light;
-        } else {
-          replacement.lights.push_back(light);
-        }
-        ++slot;
-      }
-
-      if (replacement.lights.empty()) {
+    for (auto& [handle, entry] : m_sceneLights) {
+      RtLight& original = entry.light;
+      auto bucket = original.getType() == RtLightType::Sphere
+        ? assetReplacer.getReplacementsForLight(entry.replacementHash)
+        : nullptr;
+      if (bucket == nullptr) {
+        entry.replacement = {};
         m_linearizedLights.push_back(&original);
+        continue;
+      }
+      if (entry.replacement.bucket != bucket && perf::g_perfDetailed.load(std::memory_order_relaxed)) {
+        Logger::info(str::format("[SceneLight] Matched Toolkit light ", std::hex, entry.replacementHash));
+      }
+      appendExternalLight(original, bucket, entry.replacement);
+    }
+  }
+
+  void LightManager::appendExternalLight(RtLight& original, const std::shared_ptr<const ReplacementBucket>& bucket,
+                                         ExternalLightReplacement& replacement) {
+    if (replacement.bucket != bucket) {
+      replacement.bucket = bucket;
+      replacement.lights.clear();
+      replacement.lights.reserve(bucket->replacements.size());
+    }
+
+    const Matrix4 transform(original.getPosition());
+    size_t slot = 0;
+    for (const auto& asset : bucket->replacements) {
+      if (asset.type != AssetReplacement::eLight || !asset.lightData.has_value()) {
+        continue;
+      }
+
+      LightData lightData = *asset.lightData;
+      lightData.merge(original.getSphereLight());
+      RtLight light = lightData.toRtLight();
+      if (lightData.relativeTransform()) {
+        light.applyTransform(transform);
+      }
+
+      if (slot < replacement.lights.size()) {
+        updateLight(replacement.lights[slot], light);
+        replacement.lights[slot] = light;
       } else {
-        for (RtLight& light : replacement.lights) {
-          m_linearizedLights.push_back(&light);
-        }
+        replacement.lights.push_back(light);
+      }
+      ++slot;
+    }
+
+    if (replacement.lights.empty()) {
+      m_linearizedLights.push_back(&original);
+    } else {
+      for (RtLight& light : replacement.lights) {
+        m_linearizedLights.push_back(&light);
       }
     }
   }
@@ -318,7 +343,7 @@ namespace dxvk {
 
     const auto mode = fallbackLightMode();
 
-    const bool noLightsPresent = m_lights.empty() && m_externallyTrackedLights.empty() && m_externalActiveLightList.empty();
+    const bool noLightsPresent = m_lights.empty() && m_externallyTrackedLights.empty() && m_externalActiveLightList.empty() && m_sceneLights.empty();
 
     if (
       mode == FallbackLightMode::Always ||
@@ -927,6 +952,27 @@ namespace dxvk {
 
     const uint64_t externalId = light->getExternallyTrackedLightId();
     fork_hooks::updateLightStaticSleep(light, newLight, m_device, externalId);
+  }
+
+  void LightManager::addSceneLight(remixapi_SceneLightHandle handle, uint64_t replacementHash, const RtLight& light) {
+    m_sceneLights.emplace(handle, SceneLight { light, replacementHash ? replacementHash : light.getInitialHash(), {} });
+  }
+
+  void LightManager::updateSceneLight(remixapi_SceneLightHandle handle, const RtLight& light) {
+    auto it = m_sceneLights.find(handle);
+    if (it == m_sceneLights.end()) {
+      return;
+    }
+    RtLight& previous = it->second.light;
+    const uint16_t index = previous.getBufferIdx();
+    const uint32_t identity = previous.getStableIdentity();
+    previous = light;
+    previous.setBufferIdx(index);
+    previous.setStableIdentity(identity);
+  }
+
+  void LightManager::removeSceneLight(remixapi_SceneLightHandle handle) {
+    m_sceneLights.erase(handle);
   }
 
   void LightManager::addExternalLight(remixapi_LightHandle handle, const RtLight& rtlight) {

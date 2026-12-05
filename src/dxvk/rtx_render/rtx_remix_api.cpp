@@ -212,6 +212,9 @@ namespace {
   std::unordered_map<remixapi_MaterialHandle, uint64_t> s_liveMaterials;
   // Track handles that were updated or created this frame to prevent re-adding after deletion in the same frame
   std::unordered_set<remixapi_LightHandle> s_handlesDeletedThisFrame;
+  // Retained API handles are validated under s_mutex. Light records belong to the command-stream device.
+  std::unordered_set<remixapi_SceneLightHandle> s_sceneLightHandles;
+  uintptr_t s_nextSceneLightHandle = 1;
   // Sticky: set once any external (C-API) light is registered. Used to gate the
   // per-frame persistent-light re-instancing on the native-D3D9 present path so
   // native-only consumers (no C-API lights) skip it entirely. See
@@ -950,6 +953,19 @@ namespace {
     }
 
     // --
+
+    std::optional<RtLight> toSceneLight(const remixapi_LightInfo* info) {
+      if (!info || info->sType != REMIXAPI_STRUCT_TYPE_LIGHT_INFO ||
+          pnext::find<remixapi_LightInfoDomeEXT>(info) != nullptr) {
+        return {};
+      }
+      auto light = toRtLight(*info);
+      if (light) {
+        light->isDynamic = info->isDynamic;
+        light->ignoreViewModel = info->ignoreViewModel;
+      }
+      return light;
+    }
 
     frontend::CameraView categoryToCameraView(remixapi_InstanceCategoryFlags flags) {
       if (flags & REMIXAPI_INSTANCE_CATEGORY_BIT_VIEW_MODEL) {
@@ -2499,9 +2515,14 @@ namespace {
     dxvk::ApiRecorder::onShutdown();
     // Clears the frame-boundary callback state.
     dxvk::fork_hooks::shutdownCallbacks();
-    if (s_dxvkDevice) {
+    std::unique_ptr<dxvk::RemixApiDevice> host;
+    {
+      std::lock_guard lock { s_mutex };
+      s_sceneLightHandles.clear();
       dxvk::g_dxvkDeviceNative = nullptr;
-      auto host = std::move(s_dxvkDevice);
+      host = std::move(s_dxvkDevice);
+    }
+    if (host) {
       host->shutdown();
     }
 
@@ -3111,6 +3132,80 @@ extern "C"
     return REMIXAPI_ERROR_CODE_SUCCESS;
   }
 
+  REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_SceneLightAdd(
+    const remixapi_LightInfo* info, remixapi_SceneLightHandle* out_handle) {
+    const dxvk::perf::ApiScope perfApiScope { dxvk::perf::Api::SceneLightAdd };
+    if (!out_handle) {
+      return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+    }
+    *out_handle = nullptr;
+    const auto light = convert::toSceneLight(info);
+    if (!light) {
+      return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+    }
+
+    std::lock_guard lock { s_mutex };
+    auto* device = tryAsDxvk();
+    if (!device) {
+      return REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED;
+    }
+    if (!s_nextSceneLightHandle) {
+      return REMIXAPI_ERROR_CODE_GENERAL_FAILURE;
+    }
+    const auto handle = reinterpret_cast<remixapi_SceneLightHandle>(s_nextSceneLightHandle++);
+    s_sceneLightHandles.insert(handle);
+    auto devLock = device->LockDevice();
+    device->EmitCs([handle, hash = info->hash, value = *light](dxvk::DxvkContext* ctx) {
+      ctx->getCommonObjects()->getSceneManager().getLightManager().addSceneLight(handle, hash, value);
+    });
+    *out_handle = handle;
+    return REMIXAPI_ERROR_CODE_SUCCESS;
+  }
+
+  REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_SceneLightUpdate(
+    remixapi_SceneLightHandle handle, const remixapi_LightInfo* info) {
+    const dxvk::perf::ApiScope perfApiScope { dxvk::perf::Api::SceneLightUpdate };
+    const auto light = convert::toSceneLight(info);
+    if (!handle || !light) {
+      return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+    }
+
+    std::lock_guard lock { s_mutex };
+    auto* device = tryAsDxvk();
+    if (!device) {
+      return REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED;
+    }
+    if (!s_sceneLightHandles.count(handle)) {
+      return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+    }
+    auto devLock = device->LockDevice();
+    device->EmitCs([handle, value = *light](dxvk::DxvkContext* ctx) {
+      ctx->getCommonObjects()->getSceneManager().getLightManager().updateSceneLight(handle, value);
+    });
+    return REMIXAPI_ERROR_CODE_SUCCESS;
+  }
+
+  REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_SceneLightRemove(remixapi_SceneLightHandle handle) {
+    const dxvk::perf::ApiScope perfApiScope { dxvk::perf::Api::SceneLightRemove };
+    if (!handle) {
+      return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+    }
+
+    std::lock_guard lock { s_mutex };
+    auto* device = tryAsDxvk();
+    if (!device) {
+      return REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED;
+    }
+    if (!s_sceneLightHandles.erase(handle)) {
+      return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+    }
+    auto devLock = device->LockDevice();
+    device->EmitCs([handle](dxvk::DxvkContext* ctx) {
+      ctx->getCommonObjects()->getSceneManager().getLightManager().removeSceneLight(handle);
+    });
+    return REMIXAPI_ERROR_CODE_SUCCESS;
+  }
+
   REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_UpdateLightDefinition(
     remixapi_LightHandle handle,
     const remixapi_LightInfo* info) {
@@ -3593,8 +3688,9 @@ namespace dxvk {
         s_liveMeshHandles.clear();
         s_meshBones.clear();
         s_liveMaterials.clear();
+        s_sceneLightHandles.clear();
+        device.swap(s_dxvkDevice);
       }
-      s_dxvkDevice = std::move(device);
       g_dxvkDeviceNative = s_dxvkDevice->GetDXVKDevice().ptr();
       ApiRecorder::onDeviceRegistered(false, outputWidth, outputHeight);
     }
@@ -3701,6 +3797,7 @@ namespace dxvk {
       s_liveMeshHandles.clear();
       s_meshBones.clear();
       s_liveMaterials.clear();
+      s_sceneLightHandles.clear();
       s_dxvkDevice = create();
       g_dxvkDeviceNative = s_dxvkDevice->GetDXVKDevice().ptr();
       ApiRecorder::onDeviceRegistered(true, 0, 0);

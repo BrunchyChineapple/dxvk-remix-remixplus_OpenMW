@@ -30,6 +30,9 @@ Entry format:
 
 ## 2026-12-05
 
+### Retained analytical lights
+Hosts can add a light once, update it in place and explicitly remove it. Retained handles preserve temporal identity and use the original Toolkit replacement key.
+
 ### Detailed profiler during cell transitions
 Scene statistics validate surface slots against the live instance table and read triangle counts from the prepared surface data. This keeps detailed profiling running while a scene unloads.
 

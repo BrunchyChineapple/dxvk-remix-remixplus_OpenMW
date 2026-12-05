@@ -28,6 +28,12 @@ What that means for releases:
   marked as changed and never presented as the original DXVK.
 - Closed-source binary releases are allowed under both licenses.
 
+## NVIDIA upstream
+
+- **Retained lights.** The retained analytical light API adapts NVIDIA's
+  [REMIX-6230](https://github.com/NVIDIAGameWorks/dxvk-remix/commit/44def21199567c953c2332848995705894349725)
+  to the Remix Plus device interface and Toolkit replacement path.
+
 ## Code from other forks
 
 ### doodlum/dxvk-remix (branch `skyrim`)

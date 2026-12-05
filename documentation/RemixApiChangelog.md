@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The legacy direct-present adapter keeps host configuration updates in the derived settings layer for the current session.
 
 ### Added
+- Remix Plus 1.1.0 exposes optional named exports `remixapi_SceneLightAdd`, `remixapi_SceneLightUpdate`, and `remixapi_SceneLightRemove`. Existing interface tables retain their layout.
+
 - 2026-12-05. `remixapi_MaterialInfoTextureTransformEXT` (0x4E560006) chains onto
   `remixapi_MaterialInfo` to scale, rotate, offset and scroll opaque and translucent textures.
   See [Texture transforms](TextureTransforms.md).
@@ -71,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `requestHostRelease` is set from level 2 (High) by default.
 
 ### Added
+- Remix Plus 1.1.0 exposes optional named exports `remixapi_SceneLightAdd`, `remixapi_SceneLightUpdate`, and `remixapi_SceneLightRemove`. Existing interface tables retain their layout.
+
 - 2026-10-27: color grading, as named exports: `remixapi_SetColorGradePreset`,
   `remixapi_SetColorGrade`, `remixapi_MixColorGradePresets`, `remixapi_GetColorGrade` and
   `remixapi_SaveColorGradePreset`, with `remixapi_ColorGradeEXT`
@@ -147,6 +151,8 @@ fields only from callers reporting API version `0.1000.1` or newer; binaries
 built against `0.1000.0` keep working and receive upstream's defaults.
 
 ### Added
+- Remix Plus 1.1.0 exposes optional named exports `remixapi_SceneLightAdd`, `remixapi_SceneLightUpdate`, and `remixapi_SceneLightRemove`. Existing interface tables retain their layout.
+
 - remixapi_MaterialInfoOpaqueEXT.enableDlssControlMask (inherited from upstream 0.6.5)
 - remixapi_MaterialInfoOpaqueEXT.dlssControlMaskIntensity (inherited from upstream 0.6.5)
 - remixapi_MaterialInfoOpaqueEXT.dlssControlMaskToneStrength (inherited from upstream 0.6.5)
@@ -165,6 +171,8 @@ against stock Remix `0.6.x` or against older Remix Plus `0.6.x` — the
 between them. Rebuild plugins/hosts against this header.
 
 ### Added
+- Remix Plus 1.1.0 exposes optional named exports `remixapi_SceneLightAdd`, `remixapi_SceneLightUpdate`, and `remixapi_SceneLightRemove`. Existing interface tables retain their layout.
+
 - `REMIXAPI_INSTANCE_CATEGORY_BIT_SMOOTH_NORMALS` (bit 24) — the upstream name
   for the category previously exposed (under the fork) only as `LEGACY_EMISSIVE`.
   Use `SMOOTH_NORMALS`; the old alias has been removed (see below).
@@ -205,6 +213,8 @@ between them. Rebuild plugins/hosts against this header.
 ## [0.6.5]
 
 ### Added
+- Remix Plus 1.1.0 exposes optional named exports `remixapi_SceneLightAdd`, `remixapi_SceneLightUpdate`, and `remixapi_SceneLightRemove`. Existing interface tables retain their layout.
+
 - remixapi_MaterialInfoOpaqueEXT.enableDlssControlMask
 - remixapi_MaterialInfoOpaqueEXT.dlssControlMaskIntensity
 - remixapi_MaterialInfoOpaqueEXT.dlssControlMaskToneStrength
@@ -213,6 +223,8 @@ between them. Rebuild plugins/hosts against this header.
 ## [0.4.2]
 
 ### Added
+- Remix Plus 1.1.0 exposes optional named exports `remixapi_SceneLightAdd`, `remixapi_SceneLightUpdate`, and `remixapi_SceneLightRemove`. Existing interface tables retain their layout.
+
 - MaterialInfoOpaqueEXT.displaceOut
 
 ### Changed
@@ -226,6 +238,8 @@ between them. Rebuild plugins/hosts against this header.
 ## [0.4.3]
 
 ### Added
+- Remix Plus 1.1.0 exposes optional named exports `remixapi_SceneLightAdd`, `remixapi_SceneLightUpdate`, and `remixapi_SceneLightRemove`. Existing interface tables retain their layout.
+
 - remixapi_MaterialInfoOpaqueSubsurfaceEXT.subsurfaceDiffusionProfile
 - remixapi_MaterialInfoOpaqueSubsurfaceEXT.subsurfaceRadius
 - remixapi_MaterialInfoOpaqueSubsurfaceEXT.subsurfaceRadiusScale
