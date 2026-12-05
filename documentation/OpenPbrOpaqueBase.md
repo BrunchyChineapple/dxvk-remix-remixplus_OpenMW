@@ -117,5 +117,6 @@ base color as linear RGB. A material with a Remix MDL surface output keeps its e
 
 This path reads base weight, color, metalness and specular roughness, along with the coat, fuzz,
 anisotropy, thin film, subsurface and transmission parameters described above. Opaque IOR and
-diffuse roughness keep their profile controls. Connected inputs, standalone MaterialX documents
-and additional MaterialX nodes require graph support.
+diffuse roughness keep their profile controls. Opaque base color, metalness and specular roughness
+can also connect directly to MaterialX image nodes using the mesh's default texture coordinates.
+Standalone MaterialX documents, custom coordinate graphs and other connections require graph support.

@@ -45,6 +45,7 @@ Sample individual RGB refraction paths with Cauchy's dispersion approximation th
 ### OpenPBR Surface constants from USD
 
 Recognize MaterialX OpenPBR Surface shader IDs and map supported authored constants to the renderer.
+Opaque base color, metalness and roughness support direct MaterialX image connections.
 
 - [USD OpenPBR Surface nodes](../documentation/OpenPbrOpaqueBase.md#usd-openpbr-surface-nodes)
 

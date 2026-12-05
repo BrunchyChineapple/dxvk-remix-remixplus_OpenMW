@@ -771,15 +771,18 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
 
   const pxr::UsdShadeShader shaderSchema(shader);
   const bool nativeOpenPbr = isNativeOpenPbrShader(shaderSchema);
-  if (nativeOpenPbr) {
+  std::vector<pxr::TfToken> importedImageInputs;
+  const auto warnAboutIgnoredConnections = [&]() {
+    if (!nativeOpenPbr)
+      return;
     for (const auto& input : shaderSchema.GetInputs()) {
-      if (input.HasConnectedSource()) {
-        Logger::warn(str::format("Remix reads authored constants on OpenPBR Surface and skips connected inputs on ",
-          shader.GetPath().GetString()));
-        break;
+      const auto name = input.GetBaseName();
+      if (input.HasConnectedSource() &&
+          std::find(importedImageInputs.begin(), importedImageInputs.end(), name) == importedImageInputs.end()) {
+        Logger::warn(str::format("Unsupported connected OpenPBR input ", name.GetString(), " on ", shader.GetPath().GetString()));
       }
     }
-  }
+  };
   const auto getOpenPbrAttribute = [&](const pxr::TfToken& name) {
     if (!nativeOpenPbr) {
       return shader.GetAttribute(name);
@@ -869,6 +872,7 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
           material.setOpenPbrTransmissionAnisotropy(finiteOr(anisotropy, 0.0f));
         }
       }
+      warnAboutIgnoredConnections();
       return { materialPathHash, args.target->storeMaterial(materialPathHash, MaterialData(std::move(material), particleSystem, shouldIgnore)) };
     }
 
@@ -899,6 +903,43 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       material.setMetallicConstant(std::isfinite(metalness) ? metalness : 0.0f);
       material.setRoughnessConstant(std::isfinite(roughness) ? roughness : 0.3f);
 
+      const auto getNativeImage = [&](const pxr::TfToken& inputName, const pxr::TfToken& nodeId) -> Rc<ManagedTexture> {
+        static const pxr::TfToken kOutput("out");
+        static const pxr::TfToken kFile("inputs:file");
+        static const pxr::TfToken kTexcoord("texcoord");
+        const auto input = shaderSchema.GetInput(inputName);
+        if (!input)
+          return nullptr;
+        const auto sources = input.GetConnectedSources();
+        if (sources.size() != 1 || sources[0].sourceType != pxr::UsdShadeAttributeType::Output ||
+            sources[0].sourceName != kOutput)
+          return nullptr;
+        const pxr::UsdShadeShader image(sources[0].source.GetPrim());
+        pxr::TfToken id;
+        if (!image || !image.GetIdAttr().Get(&id) || id != nodeId)
+          return nullptr;
+        const auto texcoord = image.GetInput(kTexcoord);
+        if (texcoord && (texcoord.HasConnectedSource() || texcoord.GetAttr().HasAuthoredValueOpinion()))
+          return nullptr;
+        auto texture = getTexture(args, image.GetPrim(), kFile, preloadTextures);
+        if (texture)
+          importedImageInputs.push_back(inputName);
+        return texture;
+      };
+      static const pxr::TfToken kImageColor("ND_image_color3");
+      static const pxr::TfToken kImageFloat("ND_image_float");
+      if (auto image = getNativeImage(pxr::TfToken("base_color"), kImageColor)) {
+        material.setAlbedoOpacityTexture(TextureRef(std::move(image)));
+        material.setAlbedoTint(sRGBLinearToGamma(Vector3(weight)));
+        material.setIgnoreAlphaChannel(true);
+      }
+      if (auto image = getNativeImage(pxr::TfToken("base_metalness"), kImageFloat)) {
+        material.setMetallicTexture(TextureRef(std::move(image)));
+      }
+      if (auto image = getNativeImage(pxr::TfToken("specular_roughness"), kImageFloat)) {
+        material.setRoughnessTexture(TextureRef(std::move(image)));
+      }
+
       const auto readLayer = [&](const pxr::TfToken& legacyName, float fallback) {
         float value = fallback;
         getOpenPbrAttribute(legacyName).Get(&value);
@@ -912,6 +953,7 @@ std::pair<XXH64_hash_t, std::shared_ptr<MaterialData>> UsdMod::Impl::processMate
       material.setOpenPbrThinFilmWeight(readLayer(OpaqueMaterialData::getOpenPbrThinFilmWeightToken(), 0.0f));
       material.setOpenPbrThinFilmIor(readLayer(OpaqueMaterialData::getOpenPbrThinFilmIorToken(), 1.4f));
       material.setOpenPbrSubsurfaceWeight(readLayer(OpaqueMaterialData::getOpenPbrSubsurfaceWeightToken(), 0.0f));
+      warnAboutIgnoredConnections();
     }
     if (material.getOpenPbrThinFilmWeight() > 0.0f) {
       static const pxr::TfToken kThickness("inputs:openpbr_thin_film_thickness");
